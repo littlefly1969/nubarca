@@ -9,6 +9,7 @@ import { useI18n, type MessageKey } from '../i18n';
 import { LithophaneQueue, useLithophaneQueue } from '../lithophanes/LithophaneQueue';
 import { LithophaneSphere } from '../lithophanes/LithophaneSphere';
 import { LithophanePhotoEditor } from '../lithophanes/LithophanePhotoEditor';
+import { DecimalInput } from '../lithophanes/DecimalInput';
 import {
   activeLithophane, DEFAULT_BASE_FIT_LENGTH, DEFAULT_BASE_FIT_WALL, DEFAULT_LITHOPHANE_SETTINGS, hasBaseFit, maxBaseFitWall, DEFAULT_LITHOPHANE_TEXT_HEIGHT, hasLithophaneText,
   LITHOPHANE_TEXT_MAX_LENGTH, lithophaneRequestSettings, suggestedLithophaneResolution, validLithophaneSettings,
@@ -192,10 +193,10 @@ export function LithophanesPage() {
             </select>
           </label>
           <div className="lithophane-fields">{FIELDS.filter((field) => field.key === 'diameterMm' || field.key === 'openingMm').map((field) => <label key={field.key}>{t(field.label)}
-            <input type="number" min={field.key === 'openingMm' && settings.hanging ? 16 : field.key === 'backgroundThicknessMm' && settings.hanging && !settings.internalFit ? 0.8 : field.min}
-              max={field.key === 'openingMm' ? settings.diameterMm * 0.65 : field.max} step={field.step} value={settings[field.key] ?? ''}
-              onChange={(e) => {
-                setSettings((old) => ({ ...old, [field.key]: Number(e.target.value) }));
+            <DecimalInput min={field.key === 'openingMm' && settings.hanging ? 16 : field.key === 'backgroundThicknessMm' && settings.hanging && !settings.internalFit ? 0.8 : field.min}
+              max={field.key === 'openingMm' ? settings.diameterMm * 0.65 : field.max} value={settings[field.key]}
+              onChange={(value) => {
+                setSettings((old) => ({ ...old, [field.key]: value }));
               }} required />
           </label>)}</div>
           {!settings.hanging && <><label className="lithophane-check"><input type="checkbox" checked={settings.baseCollar ?? false}
@@ -212,12 +213,12 @@ export function LithophanesPage() {
                 : { ...old, printBrim: false, baseFitLengthMm: null, baseFitWallMm: null });
             }} />{t('lithophane.baseFit')}</label>
             {hasBaseFit(settings) && <><div className="lithophane-fields">
-              <label>{t('lithophane.baseFitLength')}<input type="number" min={1} max={50} step={0.5}
-                value={settings.baseFitLengthMm ?? ''} required
-                onChange={(e) => { setSettings((old) => ({ ...old, baseFitLengthMm: Number(e.target.value) })); }} /></label>
-              <label>{t('lithophane.baseFitWall')}<input type="number" min={0.8} max={maxBaseFitWall(settings)} step={0.1}
-                value={settings.baseFitWallMm ?? ''} required
-                onChange={(e) => { setSettings((old) => ({ ...old, baseFitWallMm: Number(e.target.value) })); }} /></label>
+              <label>{t('lithophane.baseFitLength')}<DecimalInput min={1} max={50}
+                value={settings.baseFitLengthMm} required
+                onChange={(value) => { setSettings((old) => ({ ...old, baseFitLengthMm: value })); }} /></label>
+              <label>{t('lithophane.baseFitWall')}<DecimalInput min={0.8} max={maxBaseFitWall(settings)}
+                value={settings.baseFitWallMm} required
+                onChange={(value) => { setSettings((old) => ({ ...old, baseFitWallMm: value })); }} /></label>
             </div>
             <p className="lithophane-hint">{t('lithophane.baseFitHelp', {
               outer: formatNumber(settings.openingMm), inner: formatNumber(settings.openingMm - 2 * (settings.baseFitWallMm ?? 0)) })}</p>
@@ -248,28 +249,28 @@ export function LithophanesPage() {
         </details>
         <details className="lithophane-section"><summary>{t('lithophane.wallSection')} · {settings.backgroundThicknessMm ?? settings.minThicknessMm} mm</summary><fieldset disabled={busy}>
           <div className="lithophane-fields">{FIELDS.filter((field) => ['minThicknessMm', 'maxThicknessMm', 'backgroundThicknessMm'].includes(field.key)).map((field) => <label key={field.key}>{t(field.label)}
-            <input type="number" min={field.key === 'openingMm' && settings.hanging ? 16 : field.key === 'backgroundThicknessMm' && settings.hanging && !settings.internalFit ? 0.8 : field.min}
-              max={field.key === 'openingMm' ? settings.diameterMm * 0.65 : field.max} step={field.step} value={settings[field.key] ?? ''}
-              onChange={(e) => {
-                setSettings((old) => ({ ...old, [field.key]: Number(e.target.value) }));
+            <DecimalInput min={field.key === 'openingMm' && settings.hanging ? 16 : field.key === 'backgroundThicknessMm' && settings.hanging && !settings.internalFit ? 0.8 : field.min}
+              max={field.key === 'openingMm' ? settings.diameterMm * 0.65 : field.max} value={settings[field.key]}
+              onChange={(value) => {
+                setSettings((old) => ({ ...old, [field.key]: value }));
               }} required />
           </label>)}</div>
         </fieldset></details>
         {!textOnly && <details className="lithophane-section"><summary>{t('lithophane.toneSection')}</summary><fieldset disabled={busy}>
           <div className="lithophane-fields">{FIELDS.filter((field) => !SHAPE_FIELDS.has(field.key)).map((field) => <label key={field.key}>{t(field.label)}
-            <input type="number" min={field.key === 'openingMm' && settings.hanging ? 16 : field.key === 'backgroundThicknessMm' && settings.hanging && !settings.internalFit ? 0.8 : field.min}
-              max={field.key === 'openingMm' ? settings.diameterMm * 0.65 : field.max} step={field.step} value={settings[field.key] ?? ''}
-              onChange={(e) => {
-                setSettings((old) => ({ ...old, [field.key]: Number(e.target.value) }));
+            <DecimalInput min={field.key === 'openingMm' && settings.hanging ? 16 : field.key === 'backgroundThicknessMm' && settings.hanging && !settings.internalFit ? 0.8 : field.min}
+              max={field.key === 'openingMm' ? settings.diameterMm * 0.65 : field.max} value={settings[field.key]}
+              onChange={(value) => {
+                setSettings((old) => ({ ...old, [field.key]: value }));
               }} required />
           </label>)}</div>
         </fieldset></details>}
         <details className="lithophane-section"><summary>{t('lithophane.resolution')} · {settings.resolutionMm} mm</summary><fieldset disabled={busy}>
           <div className="lithophane-fields">{FIELDS.filter((field) => field.key === 'resolutionMm').map((field) => <label key={field.key}>{t(field.label)}
-            <input type="number" min={field.key === 'openingMm' && settings.hanging ? 16 : field.key === 'backgroundThicknessMm' && settings.hanging && !settings.internalFit ? 0.8 : field.min}
-              max={field.key === 'openingMm' ? settings.diameterMm * 0.65 : field.max} step={field.step} value={settings[field.key] ?? ''}
-              onChange={(e) => {
-                setSettings((old) => ({ ...old, [field.key]: Number(e.target.value) }));
+            <DecimalInput min={field.key === 'openingMm' && settings.hanging ? 16 : field.key === 'backgroundThicknessMm' && settings.hanging && !settings.internalFit ? 0.8 : field.min}
+              max={field.key === 'openingMm' ? settings.diameterMm * 0.65 : field.max} value={settings[field.key]}
+              onChange={(value) => {
+                setSettings((old) => ({ ...old, [field.key]: value }));
               }} required />
           </label>)}</div>
         </fieldset></details>
@@ -290,8 +291,8 @@ export function LithophanesPage() {
             onChange={(font) => { setSettings((old) => ({ ...old, textFont: font })); }} />
           <div className="lithophane-fields">
             <label>{t('lithophane.textHeight')}
-              <input type="number" min={3} max={30} step={0.5} value={settings.textHeightMm ?? DEFAULT_LITHOPHANE_TEXT_HEIGHT}
-                onChange={(e) => { setSettings((old) => ({ ...old, textHeightMm: Number(e.target.value) })); }} required />
+              <DecimalInput min={3} max={30} value={settings.textHeightMm ?? DEFAULT_LITHOPHANE_TEXT_HEIGHT}
+                onChange={(value) => { setSettings((old) => ({ ...old, textHeightMm: value })); }} required />
             </label>
             <div className="lithophane-angle"><label>{t('lithophane.textLatitude')}
               <input type="number" min={-60} max={60} step={1} value={settings.textLatitudeDegrees ?? 0}
