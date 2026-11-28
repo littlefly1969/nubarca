@@ -117,26 +117,41 @@ public static class LithophaneMesh
                         Triangle(a, nextInner[col], nextInner[col + 1]);
                         Triangle(a, nextInner[col + 1], b);
                     }
-                    else if (settings.HasBaseFit && grid.BaseHeightMm > 0)
+                    else if (settings.HasBaseFit)
                     {
-                        // One boundary: collar wall, collar floor out to the
-                        // opening, the plug tube down and back up inside, then
-                        // a flat ledge to the sphere's inner rim. The tube's
-                        // outside continues the opening; its wall grows inwards.
+                        // One boundary: (collar wall and floor out to the
+                        // opening,) the plug tube down, its optional outward
+                        // first-layer brim, back up inside the bore and on to
+                        // the sphere's inner rim. The tube's outside is the
+                        // opening; its wall grows inwards. Without a collar the
+                        // tube leaves the sphere's own rim and the inner rim
+                        // closes at the bore, so no edge is shared twice.
                         var z = nextOuter[col].Z;
-                        var foot = z - (float)grid.BaseHeightMm;
-                        var end = foot - (float)settings.BaseFitLengthMm!.Value;
+                        var collar = grid.BaseHeightMm > 0;
+                        var top = z - (float)grid.BaseHeightMm;
+                        var end = top - (float)settings.BaseFitLengthMm!.Value;
                         var opening = settings.OpeningMm / 2;
                         var bore = opening - settings.BaseFitWallMm!.Value;
-                        var profile = new (double Radius, float Z)[]
+                        var brim = (float)LithophaneSettings.BrimThicknessMm;
+                        var profile = new List<(double Radius, float Z)> { (opening, top) };
+                        if (settings.PrintBrim)
                         {
-                            (opening, foot), (opening, end), (bore, end), (bore, z),
-                        };
-                        // The collar's outer wall drops straight from the sphere's rim.
-                        var drop = Vector3.UnitZ * (float)grid.BaseHeightMm;
-                        Triangle(nextOuter[col], nextOuter[col] - drop, nextOuter[col + 1] - drop);
-                        Triangle(nextOuter[col], nextOuter[col + 1] - drop, nextOuter[col + 1]);
-                        var a = nextOuter[col] - drop; var b = nextOuter[col + 1] - drop;
+                            profile.Add((opening, end + brim));
+                            profile.Add((opening + LithophaneSettings.BodyBrimWidthMm, end + brim));
+                            profile.Add((opening + LithophaneSettings.BodyBrimWidthMm, end));
+                        }
+                        else profile.Add((opening, end));
+                        profile.Add((bore, end));
+                        if (collar) profile.Add((bore, z));
+                        var a = nextOuter[col]; var b = nextOuter[col + 1];
+                        if (collar)
+                        {
+                            // The collar's outer wall drops straight from the sphere's rim.
+                            var drop = Vector3.UnitZ * (float)grid.BaseHeightMm;
+                            Triangle(a, a - drop, b - drop);
+                            Triangle(a, b - drop, b);
+                            a -= drop; b -= drop;
+                        }
                         foreach (var p in profile)
                         {
                             var c = Point(p.Radius, p.Z, col); var d = Point(p.Radius, p.Z, col + 1);
@@ -194,7 +209,8 @@ public static class LithophaneMesh
                 }
                 if (row == grid.Rows)
                 {
-                    var innerRadius = settings.OpeningMm / 2 + (settings.InternalFit ? LithophaneSettings.FitWallMm : 0);
+                    var innerRadius = settings.OpeningMm / 2 + (settings.InternalFit ? LithophaneSettings.FitWallMm : 0)
+                        - (settings.HasBaseFit && grid.BaseHeightMm == 0 ? settings.BaseFitWallMm!.Value : 0);
                     inside[col] = new Vector3((float)(innerRadius * longitudeSin[col]),
                         (float)(-innerRadius * longitudeCos[col]), settings.InternalFit ? (float)grid.InnerJoinZ : outside[col].Z);
                 }

@@ -7,7 +7,7 @@ export interface LithophaneSettings {
   openingMm: number;
   /** Straight annular base proportional to the opening. Absent: legacy sphere. */
   baseCollar?: boolean;
-  /** Plug tube under the standing collar: length in mm. Absent: plain collar. Requires baseFitWallMm. */
+  /** Plug tube under the standing sphere (or its collar): length in mm. Absent: none. Requires baseFitWallMm. */
   baseFitLengthMm?: number | null;
   /** Plug tube wall in mm: outer diameter = opening, inner = opening − 2 × wall. */
   baseFitWallMm?: number | null;
@@ -16,7 +16,7 @@ export interface LithophaneSettings {
   printAnchor?: boolean;
   /** 1 mm internal socket, 2 mm deep, with a matching straight cap spigot. */
   internalFit?: boolean;
-  /** Removable 0.16 mm brims inside both body and cap. Requires internalFit. */
+  /** Removable 0.16 mm first-layer brims: inside body and cap (internalFit), or around the end of the standing plug tube. */
   printBrim?: boolean;
   /** Width/height of the independent 2D crop frame. Absent: legacy framing. */
   frameAspect?: number | null;

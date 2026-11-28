@@ -21,7 +21,7 @@ import { textFont } from '../text/textFonts';
 type NumericField = 'diameterMm' | 'openingMm' | 'minThicknessMm' | 'maxThicknessMm' | 'backgroundThicknessMm' | 'resolutionMm' | 'brightness' | 'contrast' | 'gamma';
 const FIELDS: { key: NumericField; min: number; max: number; step: number; label: MessageKey }[] = [
   { key: 'diameterMm', min: 40, max: 200, step: 1, label: 'lithophane.diameter' },
-  { key: 'openingMm', min: 4, max: 130, step: 1, label: 'lithophane.opening' },
+  { key: 'openingMm', min: 4, max: 130, step: 0.1, label: 'lithophane.opening' },
   { key: 'minThicknessMm', min: 0.4, max: 2, step: 0.1, label: 'lithophane.minThickness' },
   { key: 'maxThicknessMm', min: 0.5, max: 5, step: 0.1, label: 'lithophane.maxThickness' },
   { key: 'backgroundThicknessMm', min: 0.4, max: 2, step: 0.1, label: 'lithophane.backgroundThickness' },
@@ -200,16 +200,16 @@ export function LithophanesPage() {
           </label>)}</div>
           {!settings.hanging && <><label className="lithophane-check"><input type="checkbox" checked={settings.baseCollar ?? false}
             onChange={(e) => {
-              setSettings((old) => ({ ...old, baseCollar: e.target.checked,
-                ...(e.target.checked ? {} : { baseFitLengthMm: null, baseFitWallMm: null }) }));
+              setSettings((old) => ({ ...old, baseCollar: e.target.checked }));
             }} />{t('lithophane.baseCollar')}</label>
           <p className="lithophane-hint">{t('lithophane.baseCollarHelp')}</p>
-          {settings.baseCollar && <><label className="lithophane-check"><input type="checkbox" data-testid="lithophane-base-fit"
+          <><label className="lithophane-check"><input type="checkbox" data-testid="lithophane-base-fit"
             checked={hasBaseFit(settings)} onChange={(e) => {
+              // The tube leaves the sphere's own rim: no collar, and a brim so it stands while printing.
               setSettings((old) => e.target.checked
-                ? { ...old, baseFitLengthMm: DEFAULT_BASE_FIT_LENGTH,
+                ? { ...old, baseCollar: false, printBrim: true, baseFitLengthMm: DEFAULT_BASE_FIT_LENGTH,
                   baseFitWallMm: Math.max(0.8, Math.min(DEFAULT_BASE_FIT_WALL, maxBaseFitWall(old))) }
-                : { ...old, baseFitLengthMm: null, baseFitWallMm: null });
+                : { ...old, printBrim: false, baseFitLengthMm: null, baseFitWallMm: null });
             }} />{t('lithophane.baseFit')}</label>
             {hasBaseFit(settings) && <><div className="lithophane-fields">
               <label>{t('lithophane.baseFitLength')}<input type="number" min={1} max={50} step={0.5}
@@ -220,8 +220,12 @@ export function LithophanesPage() {
                 onChange={(e) => { setSettings((old) => ({ ...old, baseFitWallMm: Number(e.target.value) })); }} /></label>
             </div>
             <p className="lithophane-hint">{t('lithophane.baseFitHelp', {
-              outer: formatNumber(settings.openingMm), inner: formatNumber(settings.openingMm - 2 * (settings.baseFitWallMm ?? 0)) })}</p></>}
-          </>}
+              outer: formatNumber(settings.openingMm), inner: formatNumber(settings.openingMm - 2 * (settings.baseFitWallMm ?? 0)) })}</p>
+            <label className="lithophane-check"><input type="checkbox" checked={settings.printBrim ?? false}
+              onChange={(e) => { setSettings((old) => ({ ...old, printBrim: e.target.checked })); }} />
+              {t('lithophane.baseFitBrim')}</label>
+            <p className="lithophane-hint">{t('lithophane.baseFitBrimHelp')}</p></>}
+          </>
           <label className="lithophane-check"><input type="checkbox" checked={settings.externalRelief ?? false}
             onChange={(e) => { setSettings((old) => ({ ...old, externalRelief: e.target.checked, ...(e.target.checked ? {} : { backgroundTextureHeightMm: null, backgroundTextureGrainMm: null }) })); }} />
             {t('lithophane.externalRelief')}</label></>}

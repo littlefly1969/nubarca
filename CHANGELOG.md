@@ -4,6 +4,12 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.19 — 2026-11-28
+
+- Lithophanes: the LED opening is entered in tenths of a millimetre.
+- Standing plug tube: it now leaves the sphere's own rim, without the wider collar ring in between (the collar stays available as an option), and can end in a removable 0.16 mm × 5 mm first-layer brim so the sphere stands on the bed while printing. Projects made with 0.4.18 keep their geometry.
+- The soft ("Ovattata") finish stays off by default; a test now pins that, when chosen, it covers the transparent part of a cut-out photo around the subject as well as the background.
+
 ## 0.4.18 — 2026-11-25
 
 - Lithophane studio: adjustable soft shell texture, transparent-source coverage, 0.4 mm shell with internal fit, signed text angles, collapsible design controls, enlarged preview and separate project history.

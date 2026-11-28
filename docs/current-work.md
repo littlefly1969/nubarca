@@ -7,7 +7,7 @@ is built is described by `ARCHITECTURE.md`.
 
 ## Baseline
 
-- The standing lithophane collar can carry an optional plug tube (`BaseFitLengthMm`, `BaseFitWallMm`, both or neither): outside diameter = opening, inside = opening − 2 × wall, extruded below the collar as part of one closed boundary (6 rim bands instead of 3).
+- A standing lithophane can carry an optional plug tube (`BaseFitLengthMm`, `BaseFitWallMm`, both or neither): outside diameter = opening, inside = opening − 2 × wall. With the collar it hangs below it (6 rim bands); without it, it leaves the sphere's rim and the inner rim closes at the bore (4 bands). `PrintBrim` on a standing tube adds a 0.16 mm × 5 mm outward brim at its end (+2 bands).
 - Lithophanes support optional procedural soft background relief and alpha coverage, preserve legacy project defaults, and allow 0.4 mm walls with internal fit. The mobile-first editor separates design, source queue and history. Laboratory Cutout has its own permission and waiting references, reuses the photo text overlay, saves normal PNG files and transfers those files to the Lithophanes queue when both sections are authorized.
 
 - Party photo text belongs to one `AlbumItem`, never a second `FileItem` or a changed original blob. Uploader identity is the existing party browser participant; absent historical provenance grants no guest edit right. The organizer edits eligible own album photos, including moderated uploads, without publishing them. The public gallery labels only the viewer’s own uploads and exposes editor eligibility separately.

@@ -34,14 +34,21 @@ describe('lithophane form feedback', () => {
       expect(validLithophaneSettings({ ...s, baseCollar: true })).toBe(collarTriangles <= 2_000_000);
     }
   });
-  it('adds the standing plug tube only with both measures, a collar and a clear bore', () => {
+  it('adds the standing plug tube only with both measures, standing, and a clear bore', () => {
     const collar = { ...defaults, externalRelief: false, baseCollar: true, diameterMm: 80, openingMm: 20, minThicknessMm: 0.8, maxThicknessMm: 2.8, resolutionMm: 0.3 };
     const fit = { ...collar, baseFitLengthMm: 10, baseFitWallMm: 1.6 };
     // Server: plain collar 1,253,280 + 6 bands × 840 columns.
     expect(lithophaneTriangleCount(collar)).toBe(1253280);
     expect(lithophaneTriangleCount(fit)).toBe(1258320);
     expect(validLithophaneSettings(fit)).toBe(true);
-    for (const change of [{ baseFitWallMm: null }, { baseFitLengthMm: null }, { baseCollar: false }, { hanging: true },
+    // Without the collar: 4 bands instead of 1; a brim adds 2 more.
+    const bare = { ...fit, baseCollar: false };
+    expect(lithophaneTriangleCount(bare) - lithophaneTriangleCount({ ...bare, baseFitLengthMm: null, baseFitWallMm: null })).toBe(6 * 840);
+    expect(lithophaneTriangleCount({ ...bare, printBrim: true }) - lithophaneTriangleCount(bare)).toBe(4 * 840);
+    expect(validLithophaneSettings({ ...bare, printBrim: true })).toBe(true);
+    expect(validLithophaneSettings({ ...collar, printBrim: true })).toBe(false);
+    expect(validLithophaneSettings({ ...fit, openingMm: 20.5 })).toBe(true);
+    for (const change of [{ baseFitWallMm: null }, { baseFitLengthMm: null }, { hanging: true },
       { baseFitLengthMm: 0.5 }, { baseFitLengthMm: 51 }, { baseFitWallMm: 0.6 }, { baseFitWallMm: 9.5 }]) {
       expect(validLithophaneSettings({ ...fit, ...change })).toBe(false);
     }

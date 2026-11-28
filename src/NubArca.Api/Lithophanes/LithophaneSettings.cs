@@ -26,8 +26,9 @@ public sealed record LithophaneSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool PrintBrim { get; init; }
 
-    // Standing base only: a plug tube under the collar. Its outer diameter is
-    // the clear opening, its wall grows inwards. Absent: the plain collar.
+    // Standing only: a plug tube under the sphere (or under its collar, when
+    // there is one). Its outer diameter is the clear opening, its wall grows
+    // inwards. With PrintBrim it ends in a removable first-layer brim.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? BaseFitLengthMm { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -142,7 +143,7 @@ public sealed record LithophaneSettings
         && (!Hanging || (ExternalRelief && Between(OpeningMm, 16, DiameterMm * 0.65)
             && (BackgroundWallMm >= 0.8 || InternalFit)))
         && (!InternalFit || (Hanging && !PrintAnchor))
-        && (!PrintBrim || InternalFit)
+        && (!PrintBrim || InternalFit || (HasBaseFit && !Hanging))
         && BaseFitIsValid()
         && Between(ResolutionMm, 0.15, 1)
         && Between(PictureWidthDegrees, 40, 300) && Between(PictureHeightDegrees, 30, 140)
@@ -175,7 +176,7 @@ public sealed record LithophaneSettings
     {
         if (BaseFitLengthMm is null && BaseFitWallMm is null) return true;
         if (BaseFitLengthMm is not { } length || BaseFitWallMm is not { } wall) return false;
-        return BaseCollar && !Hanging && Between(length, 1, 50)
+        return !Hanging && Between(length, 1, 50)
             && Between(wall, 0.8, Math.Min(5, OpeningMm / 2 - 1));
     }
 
@@ -220,7 +221,8 @@ public sealed class LithophaneGrid
         Rows = TopRows + (int)Math.Ceiling((BottomAngle - Math.PI / 2) * Radius / settings.ResolutionMm);
         RimSegments = settings.InternalFit ? (settings.PrintBrim ? 6 : 4)
             : settings.Hanging && settings.PrintAnchor ? 6
-            : BaseHeightMm > 0 ? (settings.HasBaseFit ? 6 : 3) : 1;
+            : settings.HasBaseFit ? (BaseHeightMm > 0 ? 6 : 4) + (settings.PrintBrim ? 2 : 0)
+            : BaseHeightMm > 0 ? 3 : 1;
         PrintFootRadiusMm = BaseRadiusMm + (settings.Hanging && settings.PrintAnchor
             ? Math.Clamp(settings.OpeningMm * 0.15, 3, 6) : 0);
     }

@@ -93,6 +93,8 @@ const en: Partial<Record<MessageKey, string>> = {
   "lithophane.baseFitLength": "Plug length (mm)",
   "lithophane.baseFitWall": "Plug wall thickness (mm)",
   "lithophane.baseFitHelp": "A tube under the base that slots into a holder: outer diameter {outer} mm, the same as the opening; inner diameter {inner} mm (opening minus twice the wall).",
+  "lithophane.baseFitBrim": "Print brim at the end of the tube",
+  "lithophane.baseFitBrimHelp": "A thin ring (0.16 mm, 5 mm wide) around the end of the tube keeps the sphere steady on the bed while printing. Peel it off afterwards.",
   "lithophane.minThickness": "Minimum thickness (mm)",
   "lithophane.maxThickness": "Maximum thickness (mm)",
   "lithophane.resolution": "Surface sampling (mm)",

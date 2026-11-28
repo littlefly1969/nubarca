@@ -103,6 +103,8 @@ const es: Partial<Record<MessageKey, string>> = {
   "lithophane.baseFitLength": "Longitud del encaje (mm)",
   "lithophane.baseFitWall": "Grosor de pared del encaje (mm)",
   "lithophane.baseFitHelp": "Un tubo bajo la base para encajar en un soporte: diámetro exterior {outer} mm, igual a la abertura; diámetro interior {inner} mm (abertura menos dos veces el grosor).",
+  "lithophane.baseFitBrim": "Brim de impresión al final del tubo",
+  "lithophane.baseFitBrimHelp": "Un anillo fino (0,16 mm, 5 mm de ancho) alrededor del final del tubo mantiene la esfera firme en la cama durante la impresión. Se retira después.",
   "lithophane.minThickness": "Espesor mínimo (mm)",
   "lithophane.maxThickness": "Espesor máximo (mm)",
   "lithophane.resolution": "Paso de la superficie (mm)",
