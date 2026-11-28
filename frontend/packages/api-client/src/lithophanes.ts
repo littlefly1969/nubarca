@@ -7,6 +7,10 @@ export interface LithophaneSettings {
   openingMm: number;
   /** Straight annular base proportional to the opening. Absent: legacy sphere. */
   baseCollar?: boolean;
+  /** Plug tube under the standing collar: length in mm. Absent: plain collar. Requires baseFitWallMm. */
+  baseFitLengthMm?: number | null;
+  /** Plug tube wall in mm: outer diameter = opening, inner = opening − 2 × wall. */
+  baseFitWallMm?: number | null;
   externalRelief?: boolean;
   hanging?: boolean;
   printAnchor?: boolean;
@@ -29,6 +33,9 @@ export interface LithophaneSettings {
   gamma: number;
   /** Wall outside the photograph. Null only in projects saved before it existed (= minThicknessMm). */
   backgroundThicknessMm?: number | null;
+  useSourceAlpha?: boolean;
+  backgroundTextureHeightMm?: number | null;
+  backgroundTextureGrainMm?: number | null;
   /** The owner's words (one or two lines, \n between them), drawn as the thickest wall. Absent: none. */
   text?: string | null;
   /** A text font id (frontend/src/text/textFonts.ts). Absent: the default. */
@@ -77,6 +84,8 @@ export interface LithophanePreview {
   capTransmission?: number;
   fitDepthRatio?: number;
   fitRadiusRatio?: number;
+  baseFitLengthRatio?: number;
+  baseFitRadiusRatio?: number;
 }
 
 const base = '/api/lithophanes';

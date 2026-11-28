@@ -1,7 +1,7 @@
 import type { LithophaneSettings } from '@nubarca/api-client';
 
 export const DEFAULT_LITHOPHANE_SETTINGS: LithophaneSettings = {
-  textLatitudeDegrees: 0, textLongitudeDegrees: 0,
+  textLatitudeDegrees: 0, textLongitudeDegrees: 0, useSourceAlpha: true,
   diameterMm: 80, minThicknessMm: 0.8, maxThicknessMm: 2.8, openingMm: 20,
   baseCollar: true,
   externalRelief: true, hanging: false, printAnchor: false, frameAspect: 4 / 3, pictureScale: 0.8,
@@ -32,7 +32,10 @@ export const hasLithophaneText = (s: LithophaneSettings) => (s.text ?? '').trim(
  * position are sent as absent for the same reason.
  */
 export function lithophaneRequestSettings(s: LithophaneSettings): LithophaneSettings {
-  const { text, textFont, textHeightMm, textPosition, textLatitudeDegrees, textLongitudeDegrees, ...rest } = s;
+  const { text, textFont, textHeightMm, textPosition, textLatitudeDegrees, textLongitudeDegrees,
+    baseFitLengthMm, baseFitWallMm, ...others } = s;
+  const rest: LithophaneSettings = baseFitLengthMm != null || baseFitWallMm != null
+    ? { ...others, baseFitLengthMm, baseFitWallMm } : others;
   if (!hasLithophaneText(s)) return rest;
   return {
     ...rest, text: text!.replace(/\r/g, ''),
@@ -52,9 +55,10 @@ function withinBounds(s: LithophaneSettings): boolean {
     && (s.backgroundThicknessMm == null || between(s.backgroundThicknessMm, 0.4, 2))
     && between(s.maxThicknessMm, s.minThicknessMm + 0.1, 5) && between(s.openingMm, 4, s.diameterMm * 0.65)
     && (!s.hanging || (!!s.externalRelief && between(s.openingMm, 16, s.diameterMm * 0.65)
-      && (s.backgroundThicknessMm ?? s.minThicknessMm) >= 0.8))
+      && ((s.backgroundThicknessMm ?? s.minThicknessMm) >= 0.8 || !!s.internalFit)))
     && (!s.internalFit || (!!s.hanging && !s.printAnchor))
     && (!s.printBrim || !!s.internalFit)
+    && validBaseFit(s)
     && (s.frameAspect == null || between(s.frameAspect, 0.2, 5))
     && (s.pictureScale == null || (s.frameAspect != null && between(s.pictureScale, 0.2, 1)))
     && between(s.resolutionMm, 0.15, 1) && between(s.pictureWidthDegrees, 40, 300)
@@ -63,7 +67,25 @@ function withinBounds(s: LithophaneSettings): boolean {
     && between(s.contrast, 0.25, 3) && between(s.gamma, 0.3, 3)
     && (s.textLatitudeDegrees == null || between(s.textLatitudeDegrees, -60, 60))
     && (s.textLongitudeDegrees == null || between(s.textLongitudeDegrees, -180, 180))
+    && between(s.backgroundTextureHeightMm ?? 0, 0, 0.4)
+    && between(s.backgroundTextureGrainMm ?? 1.5, 0.8, 3)
+    && (!(s.backgroundTextureHeightMm ?? 0) || !!s.externalRelief)
     && validLithophaneText(s.text) && (s.textHeightMm == null || between(s.textHeightMm, 3, 30));
+}
+
+export const DEFAULT_BASE_FIT_LENGTH = 10;
+export const DEFAULT_BASE_FIT_WALL = 1.6;
+export const hasBaseFit = (s: LithophaneSettings) => s.baseFitLengthMm != null;
+/** Largest plug wall the opening allows (server: min(5, opening/2 − 1)). */
+export const maxBaseFitWall = (s: LithophaneSettings) => Math.min(5, s.openingMm / 2 - 1);
+
+/** Mirrors the server: both values or neither, standing collar only. */
+function validBaseFit(s: LithophaneSettings): boolean {
+  if (s.baseFitLengthMm == null && s.baseFitWallMm == null) return true;
+  if (s.baseFitLengthMm == null || s.baseFitWallMm == null) return false;
+  const between = (v: number, min: number, max: number) => Number.isFinite(v) && v >= min && v <= max;
+  return !!s.baseCollar && !s.hanging && between(s.baseFitLengthMm, 1, 50)
+    && between(s.baseFitWallMm, 0.8, maxBaseFitWall(s));
 }
 
 /** Same triangle count as the server's LithophaneGrid (parity-tested on both sides). */
@@ -81,7 +103,7 @@ export function lithophaneGrid(s: LithophaneSettings) {
   const bottom = Math.acos(bottomZ / radius);
   const rows = top + Math.ceil((bottom - Math.PI / 2) * radius / s.resolutionMm);
   const rimSegments = s.internalFit ? (s.printBrim ? 6 : 4)
-    : s.hanging ? (s.printAnchor ? 6 : 1) : s.baseCollar ? 3 : 1;
+    : s.hanging ? (s.printAnchor ? 6 : 1) : s.baseCollar ? (hasBaseFit(s) ? 6 : 3) : 1;
   return { radius, columns, top, bottom, rows, triangles: 4 * columns * rows + 2 * columns * (rimSegments - 1) };
 }
 

@@ -26,6 +26,15 @@ public sealed record LithophaneSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool PrintBrim { get; init; }
 
+    // Standing base only: a plug tube under the collar. Its outer diameter is
+    // the clear opening, its wall grows inwards. Absent: the plain collar.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? BaseFitLengthMm { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? BaseFitWallMm { get; init; }
+    [JsonIgnore]
+    public bool HasBaseFit => BaseFitLengthMm is not null;
+
     public const double FitDepthMm = 2;
     public const double FitWallMm = 1;
     public const double BrimThicknessMm = 0.16;
@@ -50,6 +59,20 @@ public sealed record LithophaneSettings
     // outside stays a perfect sphere. Absent in projects saved before it
     // existed, which keeps their background at the photo's thinnest wall.
     public double? BackgroundThicknessMm { get; init; }
+
+    // Opt-in keeps old projects and interrupted strips byte-compatible.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UseSourceAlpha { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? BackgroundTextureHeightMm { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? BackgroundTextureGrainMm { get; init; }
+    [JsonIgnore]
+    public double TextureHeight => BackgroundTextureHeightMm ?? 0;
+    [JsonIgnore]
+    public double TextureGrain => BackgroundTextureGrainMm ?? 1.5;
+    [JsonIgnore]
+    public double ThickestWallMm => Math.Max(MaxThicknessMm, BackgroundWallMm + TextureHeight);
 
     // Words of the owner's own, drawn as the thickest wall so they read dark
     // against the light. Absent (null) in every project saved before text
@@ -117,15 +140,18 @@ public sealed record LithophaneSettings
         && Between(MaxThicknessMm, MinThicknessMm + 0.1, 5)
         && Between(OpeningMm, 4, DiameterMm * 0.65)
         && (!Hanging || (ExternalRelief && Between(OpeningMm, 16, DiameterMm * 0.65)
-            && BackgroundWallMm >= 0.8))
+            && (BackgroundWallMm >= 0.8 || InternalFit)))
         && (!InternalFit || (Hanging && !PrintAnchor))
         && (!PrintBrim || InternalFit)
+        && BaseFitIsValid()
         && Between(ResolutionMm, 0.15, 1)
         && Between(PictureWidthDegrees, 40, 300) && Between(PictureHeightDegrees, 30, 140)
         && PhotoPlacementGeometry.IsStructurallyValid(new(CenterX, CenterY, Zoom))
         && Between(Brightness, -0.5, 0.5) && Between(Contrast, 0.25, 3) && Between(Gamma, 0.3, 3)
         && (FrameAspect is null || Between(FrameAspect.Value, 0.2, 5))
         && (PictureScale is null || (FrameAspect is not null && Between(PictureScale.Value, 0.2, 1)))
+        && Between(TextureHeight, 0, 0.4) && Between(TextureGrain, 0.8, 3)
+        && (TextureHeight == 0 || ExternalRelief)
         && TextIsValid()
         && new LithophaneGrid(this).TriangleCount <= MaxTriangles;
 
@@ -143,6 +169,14 @@ public sealed record LithophaneSettings
         if (Text.Length > TextMaxLength || Text.Any(char.IsSurrogate)) return false;
         if (Text.Any(c => char.IsControl(c) && c != '\n')) return false;
         return Text.Split('\n').Length <= TextMaxLines;
+    }
+
+    private bool BaseFitIsValid()
+    {
+        if (BaseFitLengthMm is null && BaseFitWallMm is null) return true;
+        if (BaseFitLengthMm is not { } length || BaseFitWallMm is not { } wall) return false;
+        return BaseCollar && !Hanging && Between(length, 1, 50)
+            && Between(wall, 0.8, Math.Min(5, OpeningMm / 2 - 1));
     }
 
     private static bool Between(double v, double min, double max) => double.IsFinite(v) && v >= min && v <= max;
@@ -185,7 +219,8 @@ public sealed class LithophaneGrid
         InnerJoinZ = settings.InternalFit ? innerRadius * Math.Cos(InnerBottomAngle) : bottomZ;
         Rows = TopRows + (int)Math.Ceiling((BottomAngle - Math.PI / 2) * Radius / settings.ResolutionMm);
         RimSegments = settings.InternalFit ? (settings.PrintBrim ? 6 : 4)
-            : settings.Hanging && settings.PrintAnchor ? 6 : BaseHeightMm > 0 ? 3 : 1;
+            : settings.Hanging && settings.PrintAnchor ? 6
+            : BaseHeightMm > 0 ? (settings.HasBaseFit ? 6 : 3) : 1;
         PrintFootRadiusMm = BaseRadiusMm + (settings.Hanging && settings.PrintAnchor
             ? Math.Clamp(settings.OpeningMm * 0.15, 3, 6) : 0);
     }
