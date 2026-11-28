@@ -15,7 +15,9 @@ export function spherePixels(map: PixelMap, grid: Grid, rotation: number, lit: b
   const maxR = relief ? (grid.innerRadiusRatio ?? 1) + (grid.maxWallRatio ?? 0) : 1;
   const crown = grid.crownRadiusRatio ?? 0;
   const bottomZ = Math.cos(grid.bottomAngle);
-  const extent = Math.max(1, maxR, hanging ? 1 + crown : -bottomZ + (grid.baseHeightRatio ?? 0));
+  const plug = hanging ? 0 : grid.baseFitLengthRatio ?? 0;
+  const footZ = bottomZ - (grid.baseHeightRatio ?? 0);
+  const extent = Math.max(1, maxR, hanging ? 1 + crown : -bottomZ + (grid.baseHeightRatio ?? 0) + plug);
   const radius = size * 0.46 / extent;
   const yaw = rotation * Math.PI / 180;
   const read = (col: number, row: number) => map.data[(Math.min(map.height - 1, Math.max(0, row)) * map.width
@@ -30,7 +32,9 @@ export function spherePixels(map: PixelMap, grid: Grid, rotation: number, lit: b
   };
   for (let y = 0; y < size; y++) {
     const z = (size / 2 - y - 0.5) / radius;
-    const base = !hanging && z < bottomZ && z >= bottomZ - (grid.baseHeightRatio ?? 0);
+    // The standing plug tube hangs below the collar with the opening as its outside.
+    const tube = plug > 0 && z < footZ && z >= footZ - plug;
+    const base = (!hanging && z < bottomZ && z >= footZ) || tube;
     const cap = hanging && z > -bottomZ;
     const crownZ = Math.sqrt(1 - crown * crown);
     const neck = cap && z > crownZ;
@@ -38,7 +42,7 @@ export function spherePixels(map: PixelMap, grid: Grid, rotation: number, lit: b
     if (!base && !cap && (Math.abs(z) > maxR || (hanging ? -z : z) < bottomZ)) continue;
     for (let x = 0; x < size; x++) {
       const nx = (x + 0.5 - size / 2) / radius;
-      let footRadius = grid.baseRadiusRatio ?? 0;
+      let footRadius = tube ? grid.baseFitRadiusRatio ?? 0 : grid.baseRadiusRatio ?? 0;
       if (base && grid.hanging && crown > 0) {
         const neckDepth = 0.32 * crown / 5;
         const flareHeight = (grid.baseHeightRatio ?? 0) - 0.4 * crown / 5 - neckDepth;

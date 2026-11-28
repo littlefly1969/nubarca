@@ -32,7 +32,10 @@ export const hasLithophaneText = (s: LithophaneSettings) => (s.text ?? '').trim(
  * position are sent as absent for the same reason.
  */
 export function lithophaneRequestSettings(s: LithophaneSettings): LithophaneSettings {
-  const { text, textFont, textHeightMm, textPosition, textLatitudeDegrees, textLongitudeDegrees, ...rest } = s;
+  const { text, textFont, textHeightMm, textPosition, textLatitudeDegrees, textLongitudeDegrees,
+    baseFitLengthMm, baseFitWallMm, ...others } = s;
+  const rest: LithophaneSettings = baseFitLengthMm != null || baseFitWallMm != null
+    ? { ...others, baseFitLengthMm, baseFitWallMm } : others;
   if (!hasLithophaneText(s)) return rest;
   return {
     ...rest, text: text!.replace(/\r/g, ''),
@@ -55,6 +58,7 @@ function withinBounds(s: LithophaneSettings): boolean {
       && ((s.backgroundThicknessMm ?? s.minThicknessMm) >= 0.8 || !!s.internalFit)))
     && (!s.internalFit || (!!s.hanging && !s.printAnchor))
     && (!s.printBrim || !!s.internalFit)
+    && validBaseFit(s)
     && (s.frameAspect == null || between(s.frameAspect, 0.2, 5))
     && (s.pictureScale == null || (s.frameAspect != null && between(s.pictureScale, 0.2, 1)))
     && between(s.resolutionMm, 0.15, 1) && between(s.pictureWidthDegrees, 40, 300)
@@ -67,6 +71,21 @@ function withinBounds(s: LithophaneSettings): boolean {
     && between(s.backgroundTextureGrainMm ?? 1.5, 0.8, 3)
     && (!(s.backgroundTextureHeightMm ?? 0) || !!s.externalRelief)
     && validLithophaneText(s.text) && (s.textHeightMm == null || between(s.textHeightMm, 3, 30));
+}
+
+export const DEFAULT_BASE_FIT_LENGTH = 10;
+export const DEFAULT_BASE_FIT_WALL = 1.6;
+export const hasBaseFit = (s: LithophaneSettings) => s.baseFitLengthMm != null;
+/** Largest plug wall the opening allows (server: min(5, opening/2 − 1)). */
+export const maxBaseFitWall = (s: LithophaneSettings) => Math.min(5, s.openingMm / 2 - 1);
+
+/** Mirrors the server: both values or neither, standing collar only. */
+function validBaseFit(s: LithophaneSettings): boolean {
+  if (s.baseFitLengthMm == null && s.baseFitWallMm == null) return true;
+  if (s.baseFitLengthMm == null || s.baseFitWallMm == null) return false;
+  const between = (v: number, min: number, max: number) => Number.isFinite(v) && v >= min && v <= max;
+  return !!s.baseCollar && !s.hanging && between(s.baseFitLengthMm, 1, 50)
+    && between(s.baseFitWallMm, 0.8, maxBaseFitWall(s));
 }
 
 /** Same triangle count as the server's LithophaneGrid (parity-tested on both sides). */
@@ -84,7 +103,7 @@ export function lithophaneGrid(s: LithophaneSettings) {
   const bottom = Math.acos(bottomZ / radius);
   const rows = top + Math.ceil((bottom - Math.PI / 2) * radius / s.resolutionMm);
   const rimSegments = s.internalFit ? (s.printBrim ? 6 : 4)
-    : s.hanging ? (s.printAnchor ? 6 : 1) : s.baseCollar ? 3 : 1;
+    : s.hanging ? (s.printAnchor ? 6 : 1) : s.baseCollar ? (hasBaseFit(s) ? 6 : 3) : 1;
   return { radius, columns, top, bottom, rows, triangles: 4 * columns * rows + 2 * columns * (rimSegments - 1) };
 }
 

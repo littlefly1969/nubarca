@@ -10,7 +10,7 @@ import { LithophaneQueue, useLithophaneQueue } from '../lithophanes/LithophaneQu
 import { LithophaneSphere } from '../lithophanes/LithophaneSphere';
 import { LithophanePhotoEditor } from '../lithophanes/LithophanePhotoEditor';
 import {
-  activeLithophane, DEFAULT_LITHOPHANE_SETTINGS, DEFAULT_LITHOPHANE_TEXT_HEIGHT, hasLithophaneText,
+  activeLithophane, DEFAULT_BASE_FIT_LENGTH, DEFAULT_BASE_FIT_WALL, DEFAULT_LITHOPHANE_SETTINGS, hasBaseFit, maxBaseFitWall, DEFAULT_LITHOPHANE_TEXT_HEIGHT, hasLithophaneText,
   LITHOPHANE_TEXT_MAX_LENGTH, lithophaneRequestSettings, suggestedLithophaneResolution, validLithophaneSettings,
   validLithophaneText,
 } from '../lithophanes/lithophaneModel';
@@ -181,6 +181,7 @@ export function LithophanesPage() {
             <select value={settings.hanging ? 'hanging' : 'standing'} onChange={(e) => {
               const hanging = e.target.value === 'hanging';
               setSettings((old) => ({ ...old, hanging, internalFit: hanging, printBrim: hanging, printAnchor: false,
+                ...(hanging ? { baseFitLengthMm: null, baseFitWallMm: null } : {}),
                 ...(hanging ? { externalRelief: true,
                   openingMm: Math.min(old.diameterMm * 0.65, Math.max(30, old.openingMm)),
                   backgroundThicknessMm: old.backgroundThicknessMm ?? old.minThicknessMm } : {}),
@@ -199,9 +200,28 @@ export function LithophanesPage() {
           </label>)}</div>
           {!settings.hanging && <><label className="lithophane-check"><input type="checkbox" checked={settings.baseCollar ?? false}
             onChange={(e) => {
-              setSettings((old) => ({ ...old, baseCollar: e.target.checked }));
+              setSettings((old) => ({ ...old, baseCollar: e.target.checked,
+                ...(e.target.checked ? {} : { baseFitLengthMm: null, baseFitWallMm: null }) }));
             }} />{t('lithophane.baseCollar')}</label>
           <p className="lithophane-hint">{t('lithophane.baseCollarHelp')}</p>
+          {settings.baseCollar && <><label className="lithophane-check"><input type="checkbox" data-testid="lithophane-base-fit"
+            checked={hasBaseFit(settings)} onChange={(e) => {
+              setSettings((old) => e.target.checked
+                ? { ...old, baseFitLengthMm: DEFAULT_BASE_FIT_LENGTH,
+                  baseFitWallMm: Math.max(0.8, Math.min(DEFAULT_BASE_FIT_WALL, maxBaseFitWall(old))) }
+                : { ...old, baseFitLengthMm: null, baseFitWallMm: null });
+            }} />{t('lithophane.baseFit')}</label>
+            {hasBaseFit(settings) && <><div className="lithophane-fields">
+              <label>{t('lithophane.baseFitLength')}<input type="number" min={1} max={50} step={0.5}
+                value={settings.baseFitLengthMm ?? ''} required
+                onChange={(e) => { setSettings((old) => ({ ...old, baseFitLengthMm: Number(e.target.value) })); }} /></label>
+              <label>{t('lithophane.baseFitWall')}<input type="number" min={0.8} max={maxBaseFitWall(settings)} step={0.1}
+                value={settings.baseFitWallMm ?? ''} required
+                onChange={(e) => { setSettings((old) => ({ ...old, baseFitWallMm: Number(e.target.value) })); }} /></label>
+            </div>
+            <p className="lithophane-hint">{t('lithophane.baseFitHelp', {
+              outer: formatNumber(settings.openingMm), inner: formatNumber(settings.openingMm - 2 * (settings.baseFitWallMm ?? 0)) })}</p></>}
+          </>}
           <label className="lithophane-check"><input type="checkbox" checked={settings.externalRelief ?? false}
             onChange={(e) => { setSettings((old) => ({ ...old, externalRelief: e.target.checked, ...(e.target.checked ? {} : { backgroundTextureHeightMm: null, backgroundTextureGrainMm: null }) })); }} />
             {t('lithophane.externalRelief')}</label></>}

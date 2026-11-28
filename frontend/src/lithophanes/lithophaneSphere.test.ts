@@ -25,6 +25,25 @@ describe('spherical lithophane preview', () => {
     expect(centre(back)).toBeGreaterThan(240);
     expect(back).toEqual(spherePixels(photo, grid, -180, true, 32));
   });
+  it('draws the standing plug tube under the collar, as narrow as the opening', () => {
+    const standing = { ...grid, bottomAngle: 2.6, baseHeightRatio: 0.05, baseRadiusRatio: 0.5 };
+    const plugged = { ...standing, baseFitLengthRatio: 0.4, baseFitRadiusRatio: 0.25 };
+    const size = 100;
+    const opaqueRows = (frame: Uint8ClampedArray) => {
+      let lowest = 0;
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (frame[(y * size + x) * 4 + 3]) lowest = y;
+      return lowest;
+    };
+    const widthAt = (frame: Uint8ClampedArray, y: number) => {
+      let n = 0; for (let x = 0; x < size; x++) if (frame[(y * size + x) * 4 + 3]) n++; return n;
+    };
+    const plain = spherePixels(map(255), standing, 0, true, size);
+    const tube = spherePixels(map(255), plugged, 0, true, size);
+    const bottom = opaqueRows(tube);
+    expect(bottom - opaqueRows(plain)).toBeGreaterThan(0);
+    // Above the foot the tube is half the collar's width.
+    expect(widthAt(tube, bottom - 1)).toBeLessThan(widthAt(plain, opaqueRows(plain)) * 0.7);
+  });
   it('keeps the exterior and the removed bottom cap transparent', () => {
     const frame = spherePixels(map(255), grid, 0, true, 32);
     expect(frame[3]).toBe(0);

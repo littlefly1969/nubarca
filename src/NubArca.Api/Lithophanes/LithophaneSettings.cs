@@ -26,6 +26,15 @@ public sealed record LithophaneSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool PrintBrim { get; init; }
 
+    // Standing base only: a plug tube under the collar. Its outer diameter is
+    // the clear opening, its wall grows inwards. Absent: the plain collar.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? BaseFitLengthMm { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? BaseFitWallMm { get; init; }
+    [JsonIgnore]
+    public bool HasBaseFit => BaseFitLengthMm is not null;
+
     public const double FitDepthMm = 2;
     public const double FitWallMm = 1;
     public const double BrimThicknessMm = 0.16;
@@ -134,6 +143,7 @@ public sealed record LithophaneSettings
             && (BackgroundWallMm >= 0.8 || InternalFit)))
         && (!InternalFit || (Hanging && !PrintAnchor))
         && (!PrintBrim || InternalFit)
+        && BaseFitIsValid()
         && Between(ResolutionMm, 0.15, 1)
         && Between(PictureWidthDegrees, 40, 300) && Between(PictureHeightDegrees, 30, 140)
         && PhotoPlacementGeometry.IsStructurallyValid(new(CenterX, CenterY, Zoom))
@@ -159,6 +169,14 @@ public sealed record LithophaneSettings
         if (Text.Length > TextMaxLength || Text.Any(char.IsSurrogate)) return false;
         if (Text.Any(c => char.IsControl(c) && c != '\n')) return false;
         return Text.Split('\n').Length <= TextMaxLines;
+    }
+
+    private bool BaseFitIsValid()
+    {
+        if (BaseFitLengthMm is null && BaseFitWallMm is null) return true;
+        if (BaseFitLengthMm is not { } length || BaseFitWallMm is not { } wall) return false;
+        return BaseCollar && !Hanging && Between(length, 1, 50)
+            && Between(wall, 0.8, Math.Min(5, OpeningMm / 2 - 1));
     }
 
     private static bool Between(double v, double min, double max) => double.IsFinite(v) && v >= min && v <= max;
@@ -201,7 +219,8 @@ public sealed class LithophaneGrid
         InnerJoinZ = settings.InternalFit ? innerRadius * Math.Cos(InnerBottomAngle) : bottomZ;
         Rows = TopRows + (int)Math.Ceiling((BottomAngle - Math.PI / 2) * Radius / settings.ResolutionMm);
         RimSegments = settings.InternalFit ? (settings.PrintBrim ? 6 : 4)
-            : settings.Hanging && settings.PrintAnchor ? 6 : BaseHeightMm > 0 ? 3 : 1;
+            : settings.Hanging && settings.PrintAnchor ? 6
+            : BaseHeightMm > 0 ? (settings.HasBaseFit ? 6 : 3) : 1;
         PrintFootRadiusMm = BaseRadiusMm + (settings.Hanging && settings.PrintAnchor
             ? Math.Clamp(settings.OpeningMm * 0.15, 3, 6) : 0);
     }

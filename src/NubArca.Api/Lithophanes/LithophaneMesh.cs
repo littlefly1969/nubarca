@@ -117,6 +117,38 @@ public static class LithophaneMesh
                         Triangle(a, nextInner[col], nextInner[col + 1]);
                         Triangle(a, nextInner[col + 1], b);
                     }
+                    else if (settings.HasBaseFit && grid.BaseHeightMm > 0)
+                    {
+                        // One boundary: collar wall, collar floor out to the
+                        // opening, the plug tube down and back up inside, then
+                        // a flat ledge to the sphere's inner rim. The tube's
+                        // outside continues the opening; its wall grows inwards.
+                        var z = nextOuter[col].Z;
+                        var foot = z - (float)grid.BaseHeightMm;
+                        var end = foot - (float)settings.BaseFitLengthMm!.Value;
+                        var opening = settings.OpeningMm / 2;
+                        var bore = opening - settings.BaseFitWallMm!.Value;
+                        var profile = new (double Radius, float Z)[]
+                        {
+                            (opening, foot), (opening, end), (bore, end), (bore, z),
+                        };
+                        // The collar's outer wall drops straight from the sphere's rim.
+                        var drop = Vector3.UnitZ * (float)grid.BaseHeightMm;
+                        Triangle(nextOuter[col], nextOuter[col] - drop, nextOuter[col + 1] - drop);
+                        Triangle(nextOuter[col], nextOuter[col + 1] - drop, nextOuter[col + 1]);
+                        var a = nextOuter[col] - drop; var b = nextOuter[col + 1] - drop;
+                        foreach (var p in profile)
+                        {
+                            var c = Point(p.Radius, p.Z, col); var d = Point(p.Radius, p.Z, col + 1);
+                            Triangle(a, c, d); Triangle(a, d, b);
+                            a = c; b = d;
+                        }
+                        Triangle(a, nextInner[col], nextInner[col + 1]);
+                        Triangle(a, nextInner[col + 1], b);
+                        Vector3 Point(double radius, float height, int c) => new(
+                            (float)(radius * longitudeSin[c % grid.Columns]),
+                            (float)(-radius * longitudeCos[c % grid.Columns]), height);
+                    }
                     else
                     {
                         var baseOffset = Vector3.UnitZ * (float)grid.BaseHeightMm;

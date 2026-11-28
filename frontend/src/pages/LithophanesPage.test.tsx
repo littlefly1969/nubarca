@@ -70,6 +70,28 @@ describe('Laboratory lithophanes', () => {
     }
   });
 
+  it('adds a plug tube under the standing base with its own length and wall', async () => {
+    const mock = installFetchMock({
+      'GET /api/lithophanes/queue': () => jsonResponse(queue),
+      'GET /api/lithophanes': () => jsonResponse({ items: [], nextCursor: null }),
+      'POST /api/lithophanes/preview': () => jsonResponse(preview),
+      'POST /api/lithophanes': () => jsonResponse(project, 201),
+    });
+    mount(); await choose();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Base a incastro (cilindro sotto la base)' }));
+    fireEvent.change(screen.getByLabelText('Lunghezza incastro (mm)'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Spessore parete incastro (mm)'), { target: { value: '2' } });
+    expect(screen.getByText(/diametro interno 16 mm/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Aggiorna anteprima' }));
+    await screen.findByRole('img', { name: 'Sfera di prova' });
+    fireEvent.click(screen.getByRole('button', { name: 'Genera STL' }));
+    await screen.findByText(/In coda/, { selector: '.lithophane-latest' });
+    for (const url of ['/api/lithophanes/preview', '/api/lithophanes']) {
+      const request = mock.calls.find((c) => c.url === url && c.method === 'POST')!;
+      expect(JSON.parse(request.body!).settings).toMatchObject({ baseCollar: true, baseFitLengthMm: 12, baseFitWallMm: 2 });
+    }
+  });
+
   it('adds words to a photo in the chosen face and position', async () => {
     const mock = installFetchMock({
       'GET /api/lithophanes/queue': () => jsonResponse(queue),

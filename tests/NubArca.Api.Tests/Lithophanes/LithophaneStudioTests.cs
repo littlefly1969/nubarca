@@ -278,6 +278,66 @@ public sealed class LithophaneStudioTests
         Assert.True(s.IsValid());
     }
 
+    [Theory]
+    [InlineData(40, 10, 1, 0.8, false)]
+    [InlineData(80, 20, 10, 1.6, false)]
+    [InlineData(80, 20, 10, 1.6, true)]
+    [InlineData(80, 30, 25, 3, true)]
+    [InlineData(200, 130, 50, 5, false)]
+    public void Standing_Base_Fit_Tube_Is_One_Closed_Solid_With_The_Opening_As_Its_Outside(
+        double diameter, double opening, double length, double wall, bool relief)
+    {
+        var s = new LithophaneSettings
+        {
+            DiameterMm = diameter, OpeningMm = opening, ResolutionMm = 1, BaseCollar = true,
+            ExternalRelief = relief, BackgroundThicknessMm = 0.8, BaseFitLengthMm = length, BaseFitWallMm = wall,
+        };
+        Assert.True(s.IsValid());
+        var grid = new LithophaneGrid(s);
+        using var map = LithophaneImage.CreateMap(null, s);
+        using var body = new MemoryStream();
+        LithophaneMesh.WriteHeader(body, grid); LithophaneMesh.WriteStrip(body, s, map, 0, grid.Rows);
+        Assert.Equal(grid.StlBytes, body.Length);
+        Assert.Equal(new LithophaneGrid(s with { BaseFitLengthMm = null, BaseFitWallMm = null }).TriangleCount
+            + 6 * grid.Columns, grid.TriangleCount);
+        var vertices = CheckMesh(body);
+        var joinZ = (float)Math.Cos(grid.BottomAngle) * (float)grid.Radius;
+        var foot = joinZ - grid.BaseHeightMm;
+        Assert.Equal(foot - length, vertices.Min(v => v.Z), 3);
+        var tube = vertices.Where(v => v.Z < foot - 1e-3).ToList();
+        Assert.NotEmpty(tube);
+        // Outside of the plug is exactly the opening; inside is opening minus the wall, per side.
+        Assert.All(tube, v =>
+        {
+            var r = Math.Sqrt(v.X * v.X + v.Y * v.Y);
+            Assert.True(Math.Abs(r - opening / 2) < 1e-3 || Math.Abs(r - (opening / 2 - wall)) < 1e-3);
+        });
+        // The bore stays clear down the whole tube.
+        Assert.All(vertices.Where(v => v.Z < joinZ - 1e-3), v =>
+            Assert.True(Math.Sqrt(v.X * v.X + v.Y * v.Y) >= opening / 2 - wall - 1e-3));
+    }
+
+    [Fact]
+    public void Base_Fit_Tube_Is_Optional_And_Bounded()
+    {
+        var standing = new LithophaneSettings { DiameterMm = 80, OpeningMm = 20, ResolutionMm = 1, BaseCollar = true };
+        var json = JsonSerializer.Serialize(standing);
+        Assert.DoesNotContain("BaseFit", json);
+        Assert.True((standing with { BaseFitLengthMm = 10, BaseFitWallMm = 1.6 }).IsValid());
+        foreach (var s in new[]
+        {
+            standing with { BaseFitLengthMm = 10 },
+            standing with { BaseFitWallMm = 1.6 },
+            standing with { BaseFitLengthMm = 10, BaseFitWallMm = 1.6, BaseCollar = false },
+            standing with { BaseFitLengthMm = 0.5, BaseFitWallMm = 1.6 },
+            standing with { BaseFitLengthMm = 51, BaseFitWallMm = 1.6 },
+            standing with { BaseFitLengthMm = 10, BaseFitWallMm = 0.6 },
+            standing with { BaseFitLengthMm = 10, BaseFitWallMm = 9.5 },
+            standing with { BaseFitLengthMm = double.NaN, BaseFitWallMm = 1.6 },
+            Settings() with { BaseCollar = true, BaseFitLengthMm = 10, BaseFitWallMm = 1.6 },
+        }) Assert.False(s.IsValid());
+    }
+
     private static List<Vector3> CheckMesh(MemoryStream stream)
     {
         stream.Position = 80;

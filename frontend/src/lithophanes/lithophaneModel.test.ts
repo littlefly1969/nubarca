@@ -34,6 +34,20 @@ describe('lithophane form feedback', () => {
       expect(validLithophaneSettings({ ...s, baseCollar: true })).toBe(collarTriangles <= 2_000_000);
     }
   });
+  it('adds the standing plug tube only with both measures, a collar and a clear bore', () => {
+    const collar = { ...defaults, externalRelief: false, baseCollar: true, diameterMm: 80, openingMm: 20, minThicknessMm: 0.8, maxThicknessMm: 2.8, resolutionMm: 0.3 };
+    const fit = { ...collar, baseFitLengthMm: 10, baseFitWallMm: 1.6 };
+    // Server: plain collar 1,253,280 + 6 bands × 840 columns.
+    expect(lithophaneTriangleCount(collar)).toBe(1253280);
+    expect(lithophaneTriangleCount(fit)).toBe(1258320);
+    expect(validLithophaneSettings(fit)).toBe(true);
+    for (const change of [{ baseFitWallMm: null }, { baseFitLengthMm: null }, { baseCollar: false }, { hanging: true },
+      { baseFitLengthMm: 0.5 }, { baseFitLengthMm: 51 }, { baseFitWallMm: 0.6 }, { baseFitWallMm: 9.5 }]) {
+      expect(validLithophaneSettings({ ...fit, ...change })).toBe(false);
+    }
+    expect(lithophaneRequestSettings({ ...collar, baseFitLengthMm: null, baseFitWallMm: null })).not.toHaveProperty('baseFitLengthMm');
+    expect(lithophaneRequestSettings(fit)).toMatchObject({ baseFitLengthMm: 10, baseFitWallMm: 1.6 });
+  });
   it('suggests the finest step that fits when only the detail is too high', () => {
     expect(suggestedLithophaneResolution(defaults)).toBeNull();
     expect(suggestedLithophaneResolution({ ...defaults, maxThicknessMm: 0.4 })).toBeNull();
