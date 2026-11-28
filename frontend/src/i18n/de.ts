@@ -103,6 +103,8 @@ const de: Partial<Record<MessageKey, string>> = {
   "lithophane.baseFitLength": "Länge des Steckrohrs (mm)",
   "lithophane.baseFitWall": "Wandstärke des Steckrohrs (mm)",
   "lithophane.baseFitHelp": "Ein Rohr unter dem Sockel zum Einstecken in eine Halterung: Außendurchmesser {outer} mm wie die Öffnung; Innendurchmesser {inner} mm (Öffnung minus zweimal die Wandstärke).",
+  "lithophane.baseFitBrim": "Druck-Brim am Ende des Rohrs",
+  "lithophane.baseFitBrimHelp": "Ein dünner Ring (0,16 mm, 5 mm breit) um das Rohrende hält die Kugel beim Drucken auf dem Bett. Danach abziehen.",
   "lithophane.minThickness": "Minimale Wandstärke (mm)",
   "lithophane.maxThickness": "Maximale Wandstärke (mm)",
   "lithophane.resolution": "Oberflächenraster (mm)",

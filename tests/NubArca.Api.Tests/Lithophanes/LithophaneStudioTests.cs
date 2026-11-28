@@ -163,6 +163,41 @@ public sealed class LithophaneStudioTests
     }
 
     [Fact]
+    public void Soft_Relief_Wraps_A_Cut_Out_Subject_Inside_The_Photo_Rectangle()
+    {
+        var s = new LithophaneSettings
+        {
+            DiameterMm = 80, OpeningMm = 20, ResolutionMm = 0.5, BaseCollar = true, ExternalRelief = true,
+            BackgroundThicknessMm = 0.8, FrameAspect = 4d / 3, PictureScale = 0.8, UseSourceAlpha = true,
+            BackgroundTextureHeightMm = 0.2, BackgroundTextureGrainMm = 1.5,
+        };
+        // A cut-out: an opaque disc on fully transparent pixels filling the rest of the photo.
+        using var photo = new Image<Rgba32>(400, 300, new Rgba32(0, 0, 0, 0));
+        for (var y = 0; y < 300; y++)
+            for (var x = 0; x < 400; x++)
+                if ((x - 200) * (x - 200) + (y - 150) * (y - 150) < 100 * 100) photo[x, y] = new Rgba32(60, 60, 60, 255);
+        var g = new LithophaneGrid(s);
+        using var map = LithophaneImage.CreateMap(photo, s);
+        var row = g.TopRows;
+        var centre = g.Columns / 2;
+        // Subject: full coverage, no texture.
+        Assert.Equal(255, map[centre, row].A);
+        // Transparent part of the photo, between the subject and the photo's edge:
+        // plain background wall plus texture, exactly like outside the photo.
+        var photoHalfWidth = (int)(s.PhotoWidthDegrees / 360 * g.Columns / 2);
+        var beside = centre - (int)(photoHalfWidth * 0.8);
+        var outside = centre - photoHalfWidth - 20;
+        var walls = new List<double>();
+        foreach (var col in new[] { beside, outside })
+        {
+            Assert.Equal(0, map[col, row].A);
+            for (var c = col - 6; c <= col + 6; c++) walls.Add(LithophaneSurface.Wall(s, g, map[c, row], row, c));
+        }
+        Assert.All(walls, w => Assert.InRange(w, 0.8, 1.0 + 1e-9));
+        Assert.True(walls.Max() - walls.Min() > 0.03, "the soft texture is present");
+    }
+
+    [Fact]
     public void Legacy_Settings_Omit_New_Fields_And_Invalid_Studio_Settings_Are_Rejected()
     {
         var old = new LithophaneSettings();
@@ -279,17 +314,22 @@ public sealed class LithophaneStudioTests
     }
 
     [Theory]
-    [InlineData(40, 10, 1, 0.8, false)]
-    [InlineData(80, 20, 10, 1.6, false)]
-    [InlineData(80, 20, 10, 1.6, true)]
-    [InlineData(80, 30, 25, 3, true)]
-    [InlineData(200, 130, 50, 5, false)]
+    [InlineData(40, 10, 1, 0.8, false, true, false)]
+    [InlineData(80, 20, 10, 1.6, false, true, false)]
+    [InlineData(80, 20, 10, 1.6, true, true, false)]
+    [InlineData(80, 30, 25, 3, true, true, false)]
+    [InlineData(200, 130, 50, 5, false, true, false)]
+    [InlineData(80, 20.5, 10, 1.6, true, false, false)]
+    [InlineData(80, 20.5, 10, 1.6, true, false, true)]
+    [InlineData(80, 20, 10, 1.6, true, true, true)]
+    [InlineData(40, 10, 1, 0.8, false, false, true)]
+    [InlineData(200, 130, 50, 5, true, false, false)]
     public void Standing_Base_Fit_Tube_Is_One_Closed_Solid_With_The_Opening_As_Its_Outside(
-        double diameter, double opening, double length, double wall, bool relief)
+        double diameter, double opening, double length, double wall, bool relief, bool collar, bool brim)
     {
         var s = new LithophaneSettings
         {
-            DiameterMm = diameter, OpeningMm = opening, ResolutionMm = 1, BaseCollar = true,
+            DiameterMm = diameter, OpeningMm = opening, ResolutionMm = 1, BaseCollar = collar, PrintBrim = brim,
             ExternalRelief = relief, BackgroundThicknessMm = 0.8, BaseFitLengthMm = length, BaseFitWallMm = wall,
         };
         Assert.True(s.IsValid());
@@ -298,20 +338,24 @@ public sealed class LithophaneStudioTests
         using var body = new MemoryStream();
         LithophaneMesh.WriteHeader(body, grid); LithophaneMesh.WriteStrip(body, s, map, 0, grid.Rows);
         Assert.Equal(grid.StlBytes, body.Length);
-        Assert.Equal(new LithophaneGrid(s with { BaseFitLengthMm = null, BaseFitWallMm = null }).TriangleCount
-            + 6 * grid.Columns, grid.TriangleCount);
+        Assert.Equal(new LithophaneGrid(s with { BaseFitLengthMm = null, BaseFitWallMm = null, PrintBrim = false }).TriangleCount
+            + (6 + (brim ? 4 : 0)) * grid.Columns, grid.TriangleCount);
         var vertices = CheckMesh(body);
         var joinZ = (float)Math.Cos(grid.BottomAngle) * (float)grid.Radius;
         var foot = joinZ - grid.BaseHeightMm;
         Assert.Equal(foot - length, vertices.Min(v => v.Z), 3);
         var tube = vertices.Where(v => v.Z < foot - 1e-3).ToList();
         Assert.NotEmpty(tube);
-        // Outside of the plug is exactly the opening; inside is opening minus the wall, per side.
+        // Outside of the plug is exactly the opening; inside is opening minus the wall, per side;
+        // only the 0.16 mm first-layer brim reaches further out.
         Assert.All(tube, v =>
         {
             var r = Math.Sqrt(v.X * v.X + v.Y * v.Y);
-            Assert.True(Math.Abs(r - opening / 2) < 1e-3 || Math.Abs(r - (opening / 2 - wall)) < 1e-3);
+            var onBrim = brim && v.Z < foot - length + LithophaneSettings.BrimThicknessMm + 1e-3
+                && Math.Abs(r - (opening / 2 + LithophaneSettings.BodyBrimWidthMm)) < 1e-3;
+            Assert.True(onBrim || Math.Abs(r - opening / 2) < 1e-3 || Math.Abs(r - (opening / 2 - wall)) < 1e-3);
         });
+        if (!collar) Assert.Equal(0, grid.BaseHeightMm);
         // The bore stays clear down the whole tube.
         Assert.All(vertices.Where(v => v.Z < joinZ - 1e-3), v =>
             Assert.True(Math.Sqrt(v.X * v.X + v.Y * v.Y) >= opening / 2 - wall - 1e-3));
@@ -324,11 +368,12 @@ public sealed class LithophaneStudioTests
         var json = JsonSerializer.Serialize(standing);
         Assert.DoesNotContain("BaseFit", json);
         Assert.True((standing with { BaseFitLengthMm = 10, BaseFitWallMm = 1.6 }).IsValid());
+        Assert.True((standing with { BaseFitLengthMm = 10, BaseFitWallMm = 1.6, BaseCollar = false, PrintBrim = true }).IsValid());
         foreach (var s in new[]
         {
             standing with { BaseFitLengthMm = 10 },
             standing with { BaseFitWallMm = 1.6 },
-            standing with { BaseFitLengthMm = 10, BaseFitWallMm = 1.6, BaseCollar = false },
+            standing with { PrintBrim = true },
             standing with { BaseFitLengthMm = 0.5, BaseFitWallMm = 1.6 },
             standing with { BaseFitLengthMm = 51, BaseFitWallMm = 1.6 },
             standing with { BaseFitLengthMm = 10, BaseFitWallMm = 0.6 },

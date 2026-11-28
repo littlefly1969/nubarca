@@ -96,6 +96,8 @@ const it = {
   "lithophane.baseFitLength": "Lunghezza incastro (mm)",
   "lithophane.baseFitWall": "Spessore parete incastro (mm)",
   "lithophane.baseFitHelp": "Un tubo sotto la base, da infilare in un supporto: diametro esterno {outer} mm, uguale al foro; diametro interno {inner} mm (foro meno due volte lo spessore).",
+  "lithophane.baseFitBrim": "Brim di stampa in fondo al cilindro",
+  "lithophane.baseFitBrimHelp": "Un anello sottile (0,16 mm, largo 5 mm) intorno alla fine del cilindro tiene la sfera ferma sul piatto durante la stampa. Si stacca a mano dopo.",
   "lithophane.minThickness": "Spessore minimo (mm)",
   "lithophane.maxThickness": "Spessore massimo (mm)",
   "lithophane.resolution": "Passo della superficie (mm)",

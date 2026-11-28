@@ -81,14 +81,17 @@ describe('Laboratory lithophanes', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Base a incastro (cilindro sotto la base)' }));
     fireEvent.change(screen.getByLabelText('Lunghezza incastro (mm)'), { target: { value: '12' } });
     fireEvent.change(screen.getByLabelText('Spessore parete incastro (mm)'), { target: { value: '2' } });
-    expect(screen.getByText(/diametro interno 16 mm/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Apertura inferiore per il LED (mm)'), { target: { value: '20.5' } });
+    expect(screen.getByText(/diametro interno 16,5 mm/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Base verticale proporzionata al foro' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Brim di stampa in fondo al cilindro' })).toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: 'Aggiorna anteprima' }));
     await screen.findByRole('img', { name: 'Sfera di prova' });
     fireEvent.click(screen.getByRole('button', { name: 'Genera STL' }));
     await screen.findByText(/In coda/, { selector: '.lithophane-latest' });
     for (const url of ['/api/lithophanes/preview', '/api/lithophanes']) {
       const request = mock.calls.find((c) => c.url === url && c.method === 'POST')!;
-      expect(JSON.parse(request.body!).settings).toMatchObject({ baseCollar: true, baseFitLengthMm: 12, baseFitWallMm: 2 });
+      expect(JSON.parse(request.body!).settings).toMatchObject({ baseCollar: false, printBrim: true, openingMm: 20.5, baseFitLengthMm: 12, baseFitWallMm: 2 });
     }
   });
 
