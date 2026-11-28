@@ -198,6 +198,42 @@ public sealed class LithophaneStudioTests
     }
 
     [Fact]
+    public void Soft_Relief_Is_Irregular_Not_A_Repeating_Lattice()
+    {
+        var s = new LithophaneSettings
+        {
+            DiameterMm = 80, OpeningMm = 20, ResolutionMm = 0.3, ExternalRelief = true, BackgroundThicknessMm = 0.8,
+            BackgroundTextureHeightMm = 0.3, BackgroundTextureGrainMm = 1.5,
+        };
+        var g = new LithophaneGrid(s);
+        var background = new La16(255, 0);
+        var row = g.TopRows;
+        var heights = Enumerable.Range(0, g.Columns)
+            .Select(col => (LithophaneSurface.Wall(s, g, background, row, col) - 0.8) / 0.3).ToArray();
+        Assert.All(heights, h => Assert.InRange(h, 0, 1 + 1e-9));
+        // Uses its full height, with both hollows and tufts.
+        Assert.True(heights.Min() < 0.1 && heights.Max() > 0.9, $"{heights.Min()}..{heights.Max()}");
+        // No period: the profile never matches itself one, two or three lattice cells along.
+        var cell = (int)Math.Round(s.TextureGrain / (2 * Math.PI * g.Radius / g.Columns));
+        foreach (var lag in new[] { cell, 2 * cell, 3 * cell, 4 * cell })
+            Assert.True(Correlation(heights, lag) < 0.6, $"lag {lag}: {Correlation(heights, lag)}");
+        // Tufts of varied size: the distance between successive peaks varies.
+        var peaks = Enumerable.Range(1, heights.Length - 2)
+            .Where(i => heights[i] > heights[i - 1] && heights[i] >= heights[i + 1] && heights[i] > 0.5).ToArray();
+        var gaps = peaks.Zip(peaks.Skip(1), (a, b) => (double)(b - a)).ToArray();
+        var mean = gaps.Average();
+        Assert.True(Math.Sqrt(gaps.Average(x => (x - mean) * (x - mean))) / mean > 0.3);
+
+        static double Correlation(double[] v, int lag)
+        {
+            var a = v.Take(v.Length - lag).ToArray(); var b = v.Skip(lag).ToArray();
+            var ma = a.Average(); var mb = b.Average();
+            var cov = a.Zip(b, (x, y) => (x - ma) * (y - mb)).Sum();
+            return cov / Math.Sqrt(a.Sum(x => (x - ma) * (x - ma)) * b.Sum(y => (y - mb) * (y - mb)));
+        }
+    }
+
+    [Fact]
     public void Legacy_Settings_Omit_New_Fields_And_Invalid_Studio_Settings_Are_Rejected()
     {
         var old = new LithophaneSettings();

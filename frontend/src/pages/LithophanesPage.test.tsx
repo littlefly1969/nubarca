@@ -183,7 +183,7 @@ describe('Laboratory lithophanes', () => {
     expect(screen.getByRole('button', { name: 'Genera STL' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('troppo fine');
     fireEvent.click(screen.getByRole('button', { name: /^Usa .* mm$/ }));
-    const step = Number((screen.getByLabelText('Passo della superficie (mm)') as HTMLInputElement).value);
+    const step = Number((screen.getByLabelText('Passo della superficie (mm)') as HTMLInputElement).value.replace(',', '.'));
     expect(step).toBeGreaterThan(0.3);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Genera STL' })).toBeEnabled();
@@ -393,7 +393,7 @@ describe('Laboratory lithophanes', () => {
     });
     mount(); await choose();
     const field = screen.getByLabelText('Spessore dello sfondo (mm)') as HTMLInputElement;
-    expect(field.value).toBe('0.8');
+    expect(field.value).toBe('0,8');
     fireEvent.change(field, { target: { value: '2.5' } });
     expect(screen.getByRole('button', { name: 'Genera STL' })).toBeDisabled();
     fireEvent.change(field, { target: { value: '1.6' } });

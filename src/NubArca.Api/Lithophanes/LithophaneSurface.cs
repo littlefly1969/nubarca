@@ -17,8 +17,39 @@ public static class LithophaneSurface
         var x = row == 0 ? 0 : scale * Math.Sin(theta) * Math.Sin(phi);
         var y = row == 0 ? 0 : -scale * Math.Sin(theta) * Math.Cos(phi);
         var z = scale * Math.Cos(theta);
-        var noise = 0.75 * Noise(x, y, z) + 0.25 * Noise(x * 2, y * 2, z * 2);
+        var noise = Padding(x, y, z);
         return wall + settings.TextureHeight * Smooth(1 - pixel.A / 255d) * rim * noise;
+    }
+
+    // Irregular padding: fractal noise whose octaves are rotated and offset so
+    // no lattice axis lines up, read through a second noise field (domain
+    // warping) so the tufts vary in size and shape and never repeat. Still a
+    // pure function of the position: identical across strips and the seam.
+    private static double Padding(double x, double y, double z)
+    {
+        var wx = Fractal(x + 17.3, y - 4.1, z + 9.7) - 0.5;
+        var wy = Fractal(x - 11.9, y + 23.5, z - 6.2) - 0.5;
+        var wz = Fractal(x + 5.4, y + 13.8, z + 31.1) - 0.5;
+        var n = Fractal(x + 1.6 * wx, y + 1.6 * wy, z + 1.6 * wz);
+        // Fractal sums crowd around one half: spread them over the full height.
+        return Smooth(Math.Clamp((n - 0.5) * 2.2 + 0.5, 0, 1));
+    }
+
+    private static double Fractal(double x, double y, double z)
+    {
+        double sum = 0, weight = 0, amplitude = 1;
+        for (var octave = 0; octave < 4; octave++)
+        {
+            sum += amplitude * Noise(x, y, z);
+            weight += amplitude;
+            amplitude *= 0.5;
+            // Rotate (non-axis-aligned, irrational-ish angles), scale and shift.
+            (x, y, z) = (
+                2.03 * (0.36 * x + 0.48 * y - 0.80 * z) + 3.7,
+                2.03 * (-0.80 * x + 0.60 * y) - 1.9,
+                2.03 * (0.48 * x + 0.64 * y + 0.60 * z) + 7.3);
+        }
+        return sum / weight;
     }
 
     private static double Smooth(double v) => v * v * (3 - 2 * v);

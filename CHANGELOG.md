@@ -4,6 +4,11 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.20 — 2026-11-28
+
+- Lithophanes: the millimetre fields (diameter, LED opening, walls, surface step, plug tube, text height) accept both "20,5" and "20.5" and no longer trip the browser's whole-number check when the STL is generated. An unfinished decimal is never reset to zero while typing.
+- Soft ("Ovattata") finish: irregular, organic padding — rotated fractal noise read through a second warping field, so tufts vary in size and shape and never form a repeating pattern. Projects that use it get the new surface when regenerated.
+
 ## 0.4.19 — 2026-11-28
 
 - Lithophanes: the LED opening is entered in tenths of a millimetre.
