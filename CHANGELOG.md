@@ -4,6 +4,10 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.21 — 2026-11-30
+
+- Standing plug tube without the collar: the sphere is now cut where its inner surface reaches the tube's bore, so the shell rests on the tube's whole wall and the two print as one fused piece. Before, the tube met the sphere only on the circle of the opening, held by a sliver a few tenths of a millimetre thick. Projects with a collar-free tube get the new joint when regenerated.
+
 ## 0.4.20 — 2026-11-28
 
 - Lithophanes: the millimetre fields (diameter, LED opening, walls, surface step, plug tube, text height) accept both "20,5" and "20.5" and no longer trip the browser's whole-number check when the STL is generated. An unfinished decimal is never reset to zero while typing.

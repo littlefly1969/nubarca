@@ -200,7 +200,21 @@ public sealed class LithophaneGrid
         Columns = 4 * (int)Math.Ceiling(Math.PI * settings.DiameterMm / settings.ResolutionMm / 4);
         TopRows = (int)Math.Ceiling(Math.PI * Radius / 2 / settings.ResolutionMm);
         var innerRadius = settings.InnerRadiusMm;
-        var bottomZ = -Math.Sqrt(innerRadius * innerRadius - settings.OpeningMm * settings.OpeningMm / 4);
+        var opening = settings.OpeningMm / 2;
+        var bottomZ = -Math.Sqrt(innerRadius * innerRadius - opening * opening);
+        if (settings.HasBaseFit && !settings.Hanging && !settings.BaseCollar)
+        {
+            // A collar-free plug tube leaves the sphere's own rim. Cut the
+            // sphere where its INNER surface reaches the tube's bore, not the
+            // opening, so the shell's cut face lies on the tube's wall and the
+            // two fuse face to face; cut at the opening they met on a single
+            // circle, joined by a sliver a few tenths of a mm thick. Never so
+            // low that the sphere's outside ends within 0.2 mm of the tube's
+            // outside (a wide opening on a thin shell): keep a small ledge.
+            var bore = opening - (settings.BaseFitWallMm ?? 0);
+            bottomZ = Math.Max(-Math.Sqrt(innerRadius * innerRadius - bore * bore),
+                -Math.Sqrt(Radius * Radius - (opening + 0.2) * (opening + 0.2)));
+        }
         if (settings.Hanging)
             BaseHeightMm = settings.PrintAnchor ? Math.Clamp(settings.OpeningMm * 0.1, 2, 4) : 0;
         else if (settings.BaseCollar)
