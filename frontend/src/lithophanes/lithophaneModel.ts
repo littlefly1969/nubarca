@@ -94,7 +94,14 @@ export function lithophaneGrid(s: LithophaneSettings) {
   const columns = 4 * Math.ceil(Math.PI * s.diameterMm / s.resolutionMm / 4);
   const top = Math.ceil(Math.PI * radius / 2 / s.resolutionMm);
   const innerRadius = radius - (s.externalRelief ? (s.backgroundThicknessMm ?? s.minThicknessMm) : s.minThicknessMm);
-  let bottomZ = -Math.sqrt(innerRadius ** 2 - (s.openingMm / 2) ** 2);
+  const opening = s.openingMm / 2;
+  let bottomZ = -Math.sqrt(innerRadius ** 2 - opening ** 2);
+  if (hasBaseFit(s) && !s.hanging && !s.baseCollar) {
+    // Collar-free plug tube: cut where the inner surface reaches the bore, so
+    // the shell fuses onto the tube's wall, keeping a 0.2 mm ledge outside the tube.
+    const bore = opening - (s.baseFitWallMm ?? 0);
+    bottomZ = Math.max(-Math.sqrt(innerRadius ** 2 - bore ** 2), -Math.sqrt(radius ** 2 - (opening + 0.2) ** 2));
+  }
   if (s.baseCollar && !s.hanging) {
     const baseRadius = Math.max(Math.sqrt(radius ** 2 - bottomZ ** 2),
       s.openingMm / 2 + Math.min(5, Math.max(1.2, s.openingMm * 0.2)));
