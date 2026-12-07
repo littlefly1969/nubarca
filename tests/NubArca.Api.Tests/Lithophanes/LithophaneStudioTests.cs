@@ -374,8 +374,12 @@ public sealed class LithophaneStudioTests
         using var body = new MemoryStream();
         LithophaneMesh.WriteHeader(body, grid); LithophaneMesh.WriteStrip(body, s, map, 0, grid.Rows);
         Assert.Equal(grid.StlBytes, body.Length);
-        Assert.Equal(new LithophaneGrid(s with { BaseFitLengthMm = null, BaseFitWallMm = null, PrintBrim = false }).TriangleCount
+        // Same sphere rows as the plain shell (a collar-free tube cuts the sphere a little lower,
+        // so compare per row) plus the tube's own bands.
+        Assert.Equal(4 * grid.Columns * grid.Rows + 2 * grid.Columns * (collar ? 2 : 0)
             + (6 + (brim ? 4 : 0)) * grid.Columns, grid.TriangleCount);
+        if (collar)
+            Assert.Equal(new LithophaneGrid(s with { BaseFitLengthMm = null, BaseFitWallMm = null, PrintBrim = false }).Rows, grid.Rows);
         var vertices = CheckMesh(body);
         var joinZ = (float)Math.Cos(grid.BottomAngle) * (float)grid.Radius;
         var foot = joinZ - grid.BaseHeightMm;
@@ -395,6 +399,45 @@ public sealed class LithophaneStudioTests
         // The bore stays clear down the whole tube.
         Assert.All(vertices.Where(v => v.Z < joinZ - 1e-3), v =>
             Assert.True(Math.Sqrt(v.X * v.X + v.Y * v.Y) >= opening / 2 - wall - 1e-3));
+        // Fused, not touching: just above the tube's top, across its wall up
+        // to its outside, every point is inside the solid (the shell's cut
+        // face, not a sliver meeting the tube on one circle).
+        var triangles = Read(body);
+        foreach (var r in new[] { opening / 2 - wall * 0.75, opening / 2 - wall / 2, opening / 2 - 0.05 })
+            foreach (var angle in new[] { 0.3, 1.9, 4.4 })
+            {
+                var x = (float)(r * Math.Cos(angle)); var y = (float)(r * Math.Sin(angle));
+                var z = (float)foot + 0.01f;
+                var crossings = triangles.Count(t => RayUpHits(t.A, t.B, t.C, x, y, z));
+                Assert.True(crossings % 2 == 1, $"Gap above the tube at r={r:0.00}");
+            }
+
+        static bool RayUpHits(Vector3 a, Vector3 b, Vector3 c, float x, float y, float z)
+        {
+            var d = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y);
+            if (Math.Abs(d) < 1e-12) return false;
+            var u = ((x - a.X) * (c.Y - a.Y) - (c.X - a.X) * (y - a.Y)) / d;
+            var v = ((b.X - a.X) * (y - a.Y) - (x - a.X) * (b.Y - a.Y)) / d;
+            if (u < 0 || v < 0 || u + v > 1) return false;
+            return a.Z + u * (b.Z - a.Z) + v * (c.Z - a.Z) > z;
+        }
+    }
+
+    [Fact]
+    public void Collar_Free_Base_Fit_Cuts_The_Sphere_At_The_Bore_With_The_Frontend_Triangle_Count()
+    {
+        var bare = new LithophaneSettings
+        {
+            DiameterMm = 80, OpeningMm = 20, MinThicknessMm = 0.8, MaxThicknessMm = 2.8, ResolutionMm = 0.3,
+            BaseFitLengthMm = 10, BaseFitWallMm = 1.6,
+        };
+        var grid = new LithophaneGrid(bare);
+        // Pinned in lithophaneModel.test.ts too.
+        Assert.Equal(1285200, grid.TriangleCount);
+        Assert.Equal(1266720, new LithophaneGrid(bare with { BaseFitLengthMm = null, BaseFitWallMm = null }).TriangleCount);
+        // The inner surface meets the bore exactly on the cut plane.
+        var z = grid.Radius * Math.Cos(grid.BottomAngle);
+        Assert.Equal(10 - 1.6, Math.Sqrt(bare.InnerRadiusMm * bare.InnerRadiusMm - z * z), 6);
     }
 
     [Fact]
