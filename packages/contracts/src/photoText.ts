@@ -39,6 +39,15 @@ export function photoTextWordsInset(value: PhotoTextLayout) {
     : { left: 0.08, top: 0.08, right: 0.08, bottom: 0.24 };
 }
 
+/** The rectangular bubble with its tail, in a 0..100 box stretched to the
+ * bubble. The web path, the server renderer (PhotoTextRenderer) and the TV
+ * draw exactly these points. */
+export function rectBubbleOutline(tail: 'left' | 'right'): [number, number][] {
+  return tail === 'left'
+    ? [[1, 1], [99, 1], [99, 84], [32, 84], [16, 98], [20, 84], [1, 84]]
+    : [[1, 1], [99, 1], [99, 84], [80, 84], [84, 98], [68, 84], [1, 84]];
+}
+
 /** The comic cloud, in a 0..100 box stretched to the bubble: a scalloped
  * ellipse plus two trailing puffs towards the tail side. The server renderer
  * (PhotoTextRenderer.CloudOutline) uses exactly the same numbers. */

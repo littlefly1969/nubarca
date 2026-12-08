@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
-import { cloudOutline, photoTextRect, photoTextWordsInset, type PhotoTextLayout } from '@nubarca/contracts';
+import { cloudOutline, photoTextRect, photoTextWordsInset, rectBubbleOutline, type PhotoTextLayout } from '@nubarca/contracts';
 import { useI18n } from '../i18n';
 import './photoText.css';
 
@@ -61,7 +61,7 @@ export function PhotoTextOverlay({ text, author, layout, font, onChange }: {
     {layout.mode === 'bubble' && <svg className="photo-text-bubble" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"
       style={{ fillOpacity: layout.opacity ?? 1 }}>
       {cloud ? <BubbleCloud tail={layout.tail} />
-        : <path d={layout.tail === 'left' ? 'M1 1 H99 V84 H32 L16 98 L20 84 H1 Z' : 'M1 1 H99 V84 H80 L84 98 L68 84 H1 Z'} />}
+        : <path d={`M${rectBubbleOutline(layout.tail).map(([x, y]) => `${x} ${y}`).join(' L')} Z`} />}
     </svg>}
     <div className="photo-text-overlay-words" ref={words} style={{ left: `${inset.left * 100}%`, top: `${inset.top * 100}%`,
       right: `${inset.right * 100}%`, bottom: `${inset.bottom * 100}%` }}><span>{text}</span>{author && <span className="photo-text-signature">— {author}</span>}</div>
