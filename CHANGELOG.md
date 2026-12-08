@@ -4,6 +4,10 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.23 — 2026-12-08
+
+- TV OTA bundle builds again: the TV's speech bubble imported its cloud geometry from the shared contracts package, which the TV bundler cannot reach, so the 0.4.22 OTA bundle failed. The TV now keeps its own copy, checked against the contract by a test, and a test refuses any non-type import from outside `tv/`.
+
 ## 0.4.22 — 2026-12-08
 
 - Speech bubbles everywhere (owner and party prints, album photo text, guestbook memories, Laboratory cutout, TV): the bubble can now be the existing rectangle or a classic comic cloud with two trailing puffs on the tail side, and its white fill has an adjustable transparency (0 % solid to 100 % outline only). The outline and the words stay fully visible. Saved designs keep the opaque rectangle.
