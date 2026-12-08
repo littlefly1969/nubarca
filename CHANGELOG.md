@@ -4,6 +4,10 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.22 — 2026-12-08
+
+- Speech bubbles everywhere (owner and party prints, album photo text, guestbook memories, Laboratory cutout, TV): the bubble can now be the existing rectangle or a classic comic cloud with two trailing puffs on the tail side, and its white fill has an adjustable transparency (0 % solid to 100 % outline only). The outline and the words stay fully visible. Saved designs keep the opaque rectangle.
+
 ## 0.4.21 — 2026-11-30
 
 - Standing plug tube without the collar: the sphere is now cut where its inner surface reaches the tube's bore, so the shell rests on the tube's whole wall and the two print as one fused piece. Before, the tube met the sphere only on the circle of the opening, held by a sliver a few tenths of a millimetre thick. Projects with a collar-free tube get the new joint when regenerated.
