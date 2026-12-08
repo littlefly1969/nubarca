@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeLithophane, DEFAULT_LITHOPHANE_SETTINGS as defaults, latitudeRow, lithophaneRequestSettings, lithophaneTriangleCount, suggestedLithophaneResolution, validLithophaneSettings, validLithophaneText } from './lithophaneModel';
+import { activeLithophane, DEFAULT_LITHOPHANE_SETTINGS as defaults, fitPhotoLatitude, photoLatitudeRange, latitudeRow, lithophaneRequestSettings, lithophaneTriangleCount, suggestedLithophaneResolution, validLithophaneSettings, validLithophaneText } from './lithophaneModel';
 
 describe('lithophane form feedback', () => {
   it('accepts defaults and rejects non-finite, impossible and over-detailed models', () => {
@@ -56,6 +56,33 @@ describe('lithophane form feedback', () => {
     }
     expect(lithophaneRequestSettings({ ...collar, baseFitLengthMm: null, baseFitWallMm: null })).not.toHaveProperty('baseFitLengthMm');
     expect(lithophaneRequestSettings(fit)).toMatchObject({ baseFitLengthMm: 10, baseFitWallMm: 1.6 });
+  });
+  it('bounds the raised or lowered photo by the opening exactly like the server', () => {
+    // Same cases as LithophaneProjectionTests.The_Opening_Bounds_How_Far_The_Photo_Moves_Towards_It.
+    const square = { ...defaults, diameterMm: 80, openingMm: 20, resolutionMm: 0.5, externalRelief: true, baseCollar: true,
+      backgroundThicknessMm: 0.8, frameAspect: 1, pictureScale: 0.6, photoLatitudeDegrees: 0 };
+    expect(defaults.photoLatitudeDegrees).toBe(0);
+    expect(validLithophaneSettings(square)).toBe(true);
+    for (const [latitude, valid] of [[60, true], [-5, true], [-30, false], [61, false]] as const) {
+      expect(validLithophaneSettings({ ...square, photoLatitudeDegrees: latitude })).toBe(valid);
+    }
+    const full = { ...square, pictureScale: 1 };
+    expect(validLithophaneSettings(full)).toBe(true);
+    expect(validLithophaneSettings({ ...full, photoLatitudeDegrees: -1 })).toBe(false);
+    expect(validLithophaneSettings({ ...full, photoLatitudeDegrees: 10 })).toBe(true);
+    const hanging = { ...full, hanging: true, baseCollar: false };
+    expect(validLithophaneSettings({ ...hanging, photoLatitudeDegrees: 1 })).toBe(false);
+    expect(validLithophaneSettings({ ...hanging, photoLatitudeDegrees: -10 })).toBe(true);
+    expect(photoLatitudeRange(full)).toEqual([0, 60]);
+    // Growing a lowered photo moves it back up just enough to fit.
+    const lowered = { ...square, photoLatitudeDegrees: -5 };
+    const grown = fitPhotoLatitude({ ...lowered, pictureScale: 1 });
+    expect(grown.photoLatitudeDegrees).toBe(0);
+    expect(validLithophaneSettings(grown)).toBe(true);
+    // Projects saved without the field keep the old projection and never get it implicitly.
+    const legacy = { ...square, photoLatitudeDegrees: null };
+    expect(fitPhotoLatitude(legacy)).toBe(legacy);
+    expect(lithophaneRequestSettings(legacy).photoLatitudeDegrees).toBeNull();
   });
   it('suggests the finest step that fits when only the detail is too high', () => {
     expect(suggestedLithophaneResolution(defaults)).toBeNull();

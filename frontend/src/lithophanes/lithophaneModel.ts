@@ -5,6 +5,7 @@ export const DEFAULT_LITHOPHANE_SETTINGS: LithophaneSettings = {
   diameterMm: 80, minThicknessMm: 0.8, maxThicknessMm: 2.8, openingMm: 20,
   baseCollar: true,
   externalRelief: true, hanging: false, printAnchor: false, frameAspect: 4 / 3, pictureScale: 0.8,
+  photoLatitudeDegrees: 0,
   resolutionMm: 0.3, pictureWidthDegrees: 160, pictureHeightDegrees: 110,
   centerX: 0.5, centerY: 0.5, zoom: 1, brightness: 0, contrast: 1, gamma: 1, backgroundThicknessMm: 0.8,
 };
@@ -66,6 +67,7 @@ function withinBounds(s: LithophaneSettings): boolean {
     && between(s.zoom, 0.01, 4) && between(s.brightness, -0.5, 0.5)
     && between(s.contrast, 0.25, 3) && between(s.gamma, 0.3, 3)
     && (s.textLatitudeDegrees == null || between(s.textLatitudeDegrees, -60, 60))
+    && (s.photoLatitudeDegrees == null || (between(s.photoLatitudeDegrees, -60, 60) && photoClearOfOpening(s)))
     && (s.textLongitudeDegrees == null || between(s.textLongitudeDegrees, -180, 180))
     && between(s.backgroundTextureHeightMm ?? 0, 0, 0.4)
     && between(s.backgroundTextureGrainMm ?? 1.5, 0.8, 3)
@@ -125,6 +127,50 @@ export function lithophanePhotoArea(s: LithophaneSettings) {
   const available = 2 * (grid.bottom * 180 / Math.PI - 90) - 4 / grid.radius * 180 / Math.PI - 4;
   const height = Math.min(140, 280 / s.frameAspect, available) * (s.pictureScale ?? 0.8);
   return { width: height * s.frameAspect, height };
+}
+
+/** Mirrors LithophaneProjection.ThetaOf: angle from the north pole of a point of the photo's plane. */
+function planeTheta(x: number, y: number, centre: number): number {
+  const rho = Math.hypot(x, y);
+  if (rho < 1e-12) return centre;
+  const c = centre * Math.PI / 180;
+  const r = rho * Math.PI / 180;
+  const z = Math.cos(r) * Math.cos(c) - Math.sin(r) * (y / rho) * Math.sin(c);
+  return Math.acos(Math.max(-1, Math.min(1, z))) * 180 / Math.PI;
+}
+
+/** Mirrors LithophaneSettings.PhotoClearOfOpening: the raised/lowered frame, corners included, stays off the opening. */
+export function photoClearOfOpening(s: LithophaneSettings): boolean {
+  if (s.photoLatitudeDegrees == null) return true;
+  const grid = lithophaneGrid(s);
+  const { width, height } = lithophanePhotoArea(s);
+  const limit = grid.bottom * 180 / Math.PI - 2 / grid.radius * 180 / Math.PI - 2;
+  const centre = 90 - s.photoLatitudeDegrees;
+  const steps = 64;
+  let reach = s.hanging ? Infinity : -Infinity;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps - 0.5;
+    for (const [x, y] of [[t * width, -height / 2], [t * width, height / 2], [-width / 2, t * height], [width / 2, t * height]]) {
+      const theta = planeTheta(x, y, centre);
+      reach = s.hanging ? Math.min(reach, theta) : Math.max(reach, theta);
+    }
+  }
+  return s.hanging ? reach >= 180 - limit - 1e-6 : reach <= limit + 1e-6;
+}
+
+/** Whole degrees the photo can be moved to (0 included whenever the frame itself fits). */
+export function photoLatitudeRange(s: LithophaneSettings): [number, number] {
+  let min = 0; let max = 0;
+  while (min > -60 && photoClearOfOpening({ ...s, photoLatitudeDegrees: min - 1 })) min--;
+  while (max < 60 && photoClearOfOpening({ ...s, photoLatitudeDegrees: max + 1 })) max++;
+  return [min, max];
+}
+
+/** After a size or shape change: moves a raised/lowered photo back towards the equator until it fits. */
+export function fitPhotoLatitude(s: LithophaneSettings): LithophaneSettings {
+  if (s.photoLatitudeDegrees == null || photoClearOfOpening(s)) return s;
+  const [min, max] = photoLatitudeRange(s);
+  return { ...s, photoLatitudeDegrees: Math.max(min, Math.min(max, s.photoLatitudeDegrees)) };
 }
 
 export function validLithophaneSettings(s: LithophaneSettings): boolean {

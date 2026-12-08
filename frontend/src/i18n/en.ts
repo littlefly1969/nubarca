@@ -71,6 +71,8 @@ const en: Partial<Record<MessageKey, string>> = {
   "lithophane.resetCrop": "Recenter the crop",
   "lithophane.photoSize": "2. Size on the sphere",
   "lithophane.photoSizeHelp": "Enlarges the crop on the sphere while keeping its proportions. Angles are calculated automatically, leaving space for the opening and cap.",
+  "lithophane.photoLatitude": "3. Height on the sphere",
+  "lithophane.photoLatitudeHelp": "Raises or lowers the photo from the equator, in degrees. The photo keeps its shape wherever it sits; the slider stops before it reaches the opening.",
   "lithophane.useMode": "How you will use the sphere",
   "lithophane.standing": "Standing",
   "lithophane.hanging": "Hanging, with a flush cap",

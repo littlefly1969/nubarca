@@ -81,6 +81,8 @@ const es: Partial<Record<MessageKey, string>> = {
   "lithophane.resetCrop": "Centrar el recorte",
   "lithophane.photoSize": "2. Tamaño en la esfera",
   "lithophane.photoSizeHelp": "Amplía el recorte manteniendo sus proporciones. Los ángulos se calculan automáticamente, dejando espacio para la abertura y la tapa.",
+  "lithophane.photoLatitude": "3. Altura en la esfera",
+  "lithophane.photoLatitudeHelp": "Sube o baja la foto respecto al ecuador, en grados. La foto conserva su forma esté donde esté; el control se detiene antes de llegar a la abertura.",
   "lithophane.useMode": "Uso de la esfera",
   "lithophane.standing": "De sobremesa",
   "lithophane.hanging": "Colgante, con tapa enrasada",

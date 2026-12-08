@@ -48,6 +48,14 @@ public sealed record LithophaneSettings
     public double? FrameAspect { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? PictureScale { get; init; }
+    // Null keeps the original projection, centred on the equator, in which a
+    // degree of longitude narrows towards the poles. A value (new projects:
+    // 0) raises (+) or lowers (−) the photograph's centre by that many degrees
+    // in the sphere as it is used, and lays the photograph with a projection
+    // centred on it: distances from its centre are exact in every direction,
+    // so it keeps its shape wherever it sits and narrows far less at its edges.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? PhotoLatitudeDegrees { get; init; }
     public double ResolutionMm { get; init; } = 0.3;
     public double PictureWidthDegrees { get; init; } = 160;
     public double PictureHeightDegrees { get; init; } = 110;
@@ -155,7 +163,19 @@ public sealed record LithophaneSettings
         && Between(TextureHeight, 0, 0.4) && Between(TextureGrain, 0.8, 3)
         && (TextureHeight == 0 || ExternalRelief)
         && TextIsValid()
+        && (PhotoLatitudeDegrees is null || (Between(PhotoLatitudeDegrees.Value, -60, 60) && PhotoClearOfOpening()))
         && new LithophaneGrid(this).TriangleCount <= MaxTriangles;
+
+    // The raised or lowered frame still keeps the opening and its blend clear,
+    // corners included: off the equator they reach further than its middle.
+    public bool PhotoClearOfOpening()
+    {
+        var grid = new LithophaneGrid(this);
+        var limit = grid.BottomAngle * 180 / Math.PI - BlendMm / grid.Radius * 180 / Math.PI - 2;
+        var reach = LithophaneProjection.FurthestTheta(PhotoWidthDegrees, PhotoHeightDegrees,
+            90 - (PhotoLatitudeDegrees ?? 0), towardsOpeningBelow: !Hanging);
+        return Hanging ? reach >= 180 - limit - 1e-6 : reach <= limit + 1e-6;
+    }
 
     // One or two lines, nothing invisible but the line break, and nothing the
     // faces cannot draw (an emoji would print as an empty box). Refused, never

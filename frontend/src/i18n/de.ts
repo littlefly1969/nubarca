@@ -81,6 +81,8 @@ const de: Partial<Record<MessageKey, string>> = {
   "lithophane.resetCrop": "Ausschnitt zentrieren",
   "lithophane.photoSize": "2. Größe auf der Kugel",
   "lithophane.photoSizeHelp": "Vergrößert den Ausschnitt bei gleichem Seitenverhältnis. Winkel werden automatisch berechnet, mit Platz für Öffnung und Kappe.",
+  "lithophane.photoLatitude": "3. Höhe auf der Kugel",
+  "lithophane.photoLatitudeHelp": "Hebt oder senkt das Foto gegenüber dem Äquator, in Grad. Das Foto behält überall seine Form; der Regler stoppt, bevor es die Öffnung erreicht.",
   "lithophane.useMode": "Verwendung der Kugel",
   "lithophane.standing": "Stehend",
   "lithophane.hanging": "Hängend, mit bündiger Kappe",
