@@ -301,6 +301,11 @@
       "automated": true,
       "previousApplicationCompatible": true,
       "reason": "Adds only owner-private waiting references with cascading foreign keys. No existing files or data change. Down drops only the new queue."
+    },
+    "20261208223822_AddLithophaneEngineVersions": {
+      "automated": true,
+      "previousApplicationCompatible": true,
+      "reason": "Adds lithophane engine numbers: an EngineVersion column on lithophane_strips and PixelMapEngineVersion on lithophane_projects, both NOT NULL DEFAULT 1 (the legacy engine), a default of 1 on the existing lithophane_projects.EngineVersion, and two nullable STL size/triangle columns. No backfill beyond the defaults, no bytes change and published STLs are untouched. The previous application ignores the new columns and its inserts receive the legacy default, which the new application recognises and never joins with its own checkpoints; while rolled back, projects created by the new application (engine 2) are refused as unsupported_version instead of being drawn with older code. Down drops only the new columns and the default."
     }
   }
 }

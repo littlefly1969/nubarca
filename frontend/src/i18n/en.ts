@@ -58,6 +58,8 @@ const en: Partial<Record<MessageKey, string>> = {
   "lithophane.previewShrink": "Reduce preview",
   "lithophane.reuse": "Reuse settings",
   "lithophane.reuseConfirm": "Replace the draft settings with this project's settings?",
+  "lithophane.legacyEngine": "Made with an earlier engine: the STL stays the original one, and its size and triangles are its own. Use “Reuse settings” to make it again with the current engine.",
+  "lithophane.previewApproximate": "Indicative preview: the sphere is drawn by the current engine; the download is the original STL.",
   "lithophane.wallSection": "Wall thickness",
   "lithophane.toneSection": "Image adjustments",
   "lithophane.parameters": "Shape and image",

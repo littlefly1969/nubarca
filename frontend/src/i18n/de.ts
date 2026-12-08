@@ -68,6 +68,8 @@ const de: Partial<Record<MessageKey, string>> = {
   "lithophane.previewShrink": "Vorschau verkleinern",
   "lithophane.reuse": "Einstellungen übernehmen",
   "lithophane.reuseConfirm": "Den aktuellen Entwurf durch die Einstellungen dieses Projekts ersetzen?",
+  "lithophane.legacyEngine": "Mit einer früheren Engine erstellt: Die STL bleibt das Original, Größe und Dreiecke sind ihre eigenen. Mit „Einstellungen übernehmen“ entsteht sie mit der aktuellen Engine neu.",
+  "lithophane.previewApproximate": "Vorschau zur Orientierung: Die Kugel zeichnet die aktuelle Engine; der Download ist die ursprüngliche STL.",
   "lithophane.wallSection": "Wandstärken",
   "lithophane.toneSection": "Bildkorrekturen",
   "lithophane.parameters": "Form und Bild",

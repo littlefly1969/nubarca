@@ -68,6 +68,8 @@ const es: Partial<Record<MessageKey, string>> = {
   "lithophane.previewShrink": "Reducir vista previa",
   "lithophane.reuse": "Reutilizar configuración",
   "lithophane.reuseConfirm": "¿Sustituir la configuración actual por la de este proyecto?",
+  "lithophane.legacyEngine": "Generado con una versión anterior del motor: el STL sigue siendo el original, con su propio tamaño y triángulos. Usa «Reutilizar configuración» para generarlo con el motor actual.",
+  "lithophane.previewApproximate": "Vista previa orientativa: la esfera se dibuja con el motor actual; la descarga es el STL original.",
   "lithophane.wallSection": "Grosores",
   "lithophane.toneSection": "Ajustes de imagen",
   "lithophane.parameters": "Forma e imagen",

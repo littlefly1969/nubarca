@@ -12,9 +12,17 @@ public sealed class LithophaneProject
     public Guid JobId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string SettingsJson { get; set; } = "{}";
+    // The engine (LithophaneEngine) that draws this project's checkpoints and
+    // drew its STL. 1 is every project from before engines were numbered.
     public int EngineVersion { get; set; } = 1;
     public string? PixelMapStorageKey { get; set; }
+    // The engine that drew the stored pixel map; meaningful only with a map.
+    public int PixelMapEngineVersion { get; set; } = 1;
     public string? ArtifactStorageKey { get; set; }
+    // The real numbers of the published STL, read from its own header. Null for
+    // legacy STLs until first listed, when they are read once and kept.
+    public long? ArtifactSizeBytes { get; set; }
+    public int? ArtifactTriangleCount { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 
@@ -24,6 +32,8 @@ public sealed class LithophaneStrip
     public int FirstRow { get; set; }
     public int EndRow { get; set; }
     public string StorageKey { get; set; } = string.Empty;
+    // The engine that drew this strip; an STL joins strips of one engine only.
+    public int EngineVersion { get; set; } = 1;
 }
 
 // A photograph the owner sent to Lithophanes from the gallery, a list or an

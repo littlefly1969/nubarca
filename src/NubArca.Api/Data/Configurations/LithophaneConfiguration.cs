@@ -6,6 +6,8 @@ namespace NubArca.Api.Data.Configurations;
 
 public sealed class LithophaneProjectConfiguration : IEntityTypeConfiguration<LithophaneProject>
 {
+    internal const int LithophaneLegacyEngine = NubArca.Api.Lithophanes.LithophaneEngine.Legacy;
+
     public void Configure(EntityTypeBuilder<LithophaneProject> b)
     {
         b.ToTable("lithophane_projects");
@@ -16,6 +18,10 @@ public sealed class LithophaneProjectConfiguration : IEntityTypeConfiguration<Li
         b.Property(x => x.PixelMapStorageKey).HasMaxLength(255);
         b.Property(x => x.ArtifactStorageKey).HasMaxLength(255);
         b.Property(x => x.CreatedAt).HasColumnType("timestamp with time zone");
+        // Defaults name the legacy engine, so rows written by an application
+        // that predates engine numbers are recognised as legacy.
+        b.Property(x => x.EngineVersion).HasDefaultValue(LithophaneLegacyEngine);
+        b.Property(x => x.PixelMapEngineVersion).HasDefaultValue(LithophaneLegacyEngine);
         b.HasIndex(x => new { x.OwnerUserId, x.RequestId }).IsUnique();
         b.HasIndex(x => new { x.OwnerUserId, x.CreatedAt, x.Id });
         b.HasIndex(x => x.PixelMapStorageKey);
@@ -33,6 +39,7 @@ public sealed class LithophaneStripConfiguration : IEntityTypeConfiguration<Lith
         b.ToTable("lithophane_strips");
         b.HasKey(x => new { x.ProjectId, x.FirstRow });
         b.Property(x => x.StorageKey).HasMaxLength(255).IsRequired();
+        b.Property(x => x.EngineVersion).HasDefaultValue(LithophaneProjectConfiguration.LithophaneLegacyEngine);
         b.HasIndex(x => x.StorageKey);
         b.HasOne<LithophaneProject>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
     }

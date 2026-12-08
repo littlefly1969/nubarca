@@ -404,6 +404,7 @@ export function LithophanesPage() {
             aria-label={t('lithophane.progress')} />}
         </div></summary>
         <p>{new Date(item.createdAt).toLocaleDateString()}</p>
+        {item.currentEngine === false && <p className="lithophane-hint">{t('lithophane.legacyEngine')}</p>}
         <div className="lithophane-actions">
           {item.downloadReady && <a className="btn btn-primary" href={lithophaneDownloadUrl(item.id)} download>{t('lithophane.download')}</a>}
           {item.downloadReady && item.settings.hanging && <a className="btn btn-secondary" href={lithophaneCapUrl(item.id)} download>{t('lithophane.downloadCap')}</a>}
@@ -432,7 +433,9 @@ export function LithophanesPage() {
             });
           }}>{t('lithophane.delete')}</button>
         </div>
-        {historyPreview?.id === item.id && <LithophaneSphere preview={historyPreview.preview} />}
+        {historyPreview?.id === item.id && <>
+          {historyPreview.preview.approximate && <p className="lithophane-hint" role="note">{t('lithophane.previewApproximate')}</p>}
+          <LithophaneSphere preview={historyPreview.preview} /></>}
       </details></li>)}</ul>
       {cursor && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void perform(async (signal) => {
         const page = await listLithophanes(cursor, signal);

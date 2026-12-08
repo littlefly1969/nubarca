@@ -3438,15 +3438,23 @@ namespace NubArca.Api.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<long?>("ArtifactSizeBytes")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("ArtifactStorageKey")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<int?>("ArtifactTriangleCount")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("EngineVersion")
-                        .HasColumnType("integer");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<Guid?>("FileItemId")
                         .HasColumnType("uuid");
@@ -3461,6 +3469,11 @@ namespace NubArca.Api.Data.Migrations
 
                     b.Property<Guid>("OwnerUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("PixelMapEngineVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<string>("PixelMapStorageKey")
                         .HasMaxLength(255)
@@ -3513,26 +3526,6 @@ namespace NubArca.Api.Data.Migrations
                     b.ToTable("lithophane_queue_items", (string)null);
                 });
 
-            modelBuilder.Entity("NubArca.Api.Domain.SubjectCutoutQueueItem", b =>
-                {
-                    b.Property<Guid>("OwnerUserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("FileItemId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AddedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("OwnerUserId", "FileItemId");
-
-                    b.HasIndex("FileItemId");
-
-                    b.HasIndex("OwnerUserId", "AddedAt");
-
-                    b.ToTable("subject_cutout_queue_items", (string)null);
-                });
-
             modelBuilder.Entity("NubArca.Api.Domain.LithophaneStrip", b =>
                 {
                     b.Property<Guid>("ProjectId")
@@ -3543,6 +3536,11 @@ namespace NubArca.Api.Data.Migrations
 
                     b.Property<int>("EndRow")
                         .HasColumnType("integer");
+
+                    b.Property<int>("EngineVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<string>("StorageKey")
                         .IsRequired()
@@ -7814,6 +7812,26 @@ namespace NubArca.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("NubArca.Api.Domain.SubjectCutoutQueueItem", b =>
+                {
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FileItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("OwnerUserId", "FileItemId");
+
+                    b.HasIndex("FileItemId");
+
+                    b.HasIndex("OwnerUserId", "AddedAt");
+
+                    b.ToTable("subject_cutout_queue_items", (string)null);
+                });
+
             modelBuilder.Entity("NubArca.Api.Domain.TvPairingRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8895,21 +8913,6 @@ namespace NubArca.Api.Data.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("NubArca.Api.Domain.SubjectCutoutQueueItem", b =>
-                {
-                    b.HasOne("NubArca.Api.Domain.FileItem", null)
-                        .WithMany()
-                        .HasForeignKey("FileItemId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("NubArca.Api.Domain.User", null)
-                        .WithMany()
-                        .HasForeignKey("OwnerUserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("NubArca.Api.Domain.LithophaneStrip", b =>
                 {
                     b.HasOne("NubArca.Api.Domain.LithophaneProject", null)
@@ -9903,6 +9906,21 @@ namespace NubArca.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NubArca.Api.Domain.SubjectCutoutQueueItem", b =>
+                {
+                    b.HasOne("NubArca.Api.Domain.FileItem", null)
+                        .WithMany()
+                        .HasForeignKey("FileItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NubArca.Api.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

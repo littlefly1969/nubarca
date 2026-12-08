@@ -272,6 +272,21 @@ describe('Laboratory lithophanes', () => {
     expect(await screen.findByRole('link', { name: 'Scarica calotta STL' })).toHaveAttribute('href', '/api/lithophanes/project-1/cap');
   });
 
+  it('marks a project of an earlier engine and its indicative preview', async () => {
+    const legacy = { ...project, status: 'ready', downloadReady: true, engineVersion: 1, currentEngine: false, sizeBytes: 2_500_084 };
+    installFetchMock({
+      'GET /api/lithophanes/queue': () => jsonResponse([]),
+      'GET /api/lithophanes': () => jsonResponse({ items: [legacy], nextCursor: null }),
+      'GET /api/lithophanes/project-1/preview': () => jsonResponse({ ...preview, engineVersion: 1, approximate: true }),
+    });
+    mount();
+    openHistory(); fireEvent.click(await screen.findByText('Famiglia.png', { selector: '.lithophane-project strong' }));
+    expect(await screen.findByText(/versione precedente del motore/)).toBeInTheDocument();
+    expect(screen.getByText(/2,5 MB/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Vedi anteprima' }));
+    expect(await screen.findByRole('note')).toHaveTextContent('Anteprima indicativa');
+  });
+
   it('keeps a saved legacy preview and lets its next generation opt into the internal joint', async () => {
     const saved = { ...project, status: 'ready', downloadReady: true,
       settings: { ...project.settings, hanging: true, printAnchor: true, openingMm: 30 } };

@@ -61,6 +61,8 @@ const it = {
   "lithophane.previewShrink": "Riduci anteprima",
   "lithophane.reuse": "Riutilizza configurazione",
   "lithophane.reuseConfirm": "Sostituire la configurazione in modifica con quella di questo progetto?",
+  "lithophane.legacyEngine": "Generato con una versione precedente del motore: lo STL resta quello originale, dimensioni e triangoli sono i suoi. Con «Riutilizza configurazione» lo rigeneri con il motore attuale.",
+  "lithophane.previewApproximate": "Anteprima indicativa: la sfera è disegnata con il motore attuale, lo STL scaricato è quello originale.",
   "lithophane.wallSection": "Spessori",
   "lithophane.toneSection": "Regolazioni immagine",
   "lithophane.parameters": "Forma e immagine",
