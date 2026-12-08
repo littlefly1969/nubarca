@@ -39,6 +39,7 @@ public sealed record LithophaneSettings
     public const double FitDepthMm = 2;
     public const double FitWallMm = 1;
     public const double BrimThicknessMm = 0.16;
+    public const double BaseRingMm = 1.6;
     public const double BodyBrimWidthMm = 5;
     public const double CapBrimWidthMm = 3;
     // The crop frame and its size on the sphere are independent. Missing in
@@ -202,8 +203,12 @@ public sealed class LithophaneGrid
         var innerRadius = settings.InnerRadiusMm;
         var opening = settings.OpeningMm / 2;
         var bottomZ = -Math.Sqrt(innerRadius * innerRadius - opening * opening);
-        if (settings.HasBaseFit && !settings.Hanging && !settings.BaseCollar)
+        HasBaseRing = settings.HasBaseFit && !settings.Hanging && !settings.BaseCollar;
+        if (HasBaseRing)
         {
+            // Near the opening the wall is the background wall on both sides
+            // of the relief, so this is where the inner surface really lies.
+            innerRadius = settings.ExternalRelief ? settings.InnerRadiusMm : Radius - settings.BackgroundWallMm;
             // A collar-free plug tube leaves the sphere's own rim. Cut the
             // sphere where its INNER surface reaches the tube's bore, not the
             // opening, so the shell's cut face lies on the tube's wall and the
@@ -214,6 +219,24 @@ public sealed class LithophaneGrid
             var bore = opening - (settings.BaseFitWallMm ?? 0);
             bottomZ = Math.Max(-Math.Sqrt(innerRadius * innerRadius - bore * bore),
                 -Math.Sqrt(Radius * Radius - (opening + 0.2) * (opening + 0.2)));
+
+            // Near the opening the sphere's floor is almost flat, so above the
+            // cut the shell leaves the tube's wall within two printed layers.
+            // A ring inside the sphere carries the bore straight up by
+            // BaseRingMm and returns to the shell at 45 degrees: the tube is
+            // welded over that height, the outside is unchanged, the bore stays
+            // clear, and no surface overhangs more than 45 degrees.
+            var top = bottomZ + LithophaneSettings.BaseRingMm;
+            double Floor(double r) => Math.Max(bottomZ, -Math.Sqrt(Math.Max(0, innerRadius * innerRadius - r * r)));
+            double lo = bore, hi = bore + LithophaneSettings.BaseRingMm;
+            for (var i = 0; i < 60; i++)
+            {
+                var mid = (lo + hi) / 2;
+                if (top - (mid - bore) > Floor(mid)) lo = mid; else hi = mid;
+            }
+            BaseRingRadiusMm = lo;
+            InnerJoinZ = Floor(lo);
+            InnerBottomAngle = Math.Acos(InnerJoinZ / innerRadius);
         }
         if (settings.Hanging)
             BaseHeightMm = settings.PrintAnchor ? Math.Clamp(settings.OpeningMm * 0.1, 2, 4) : 0;
@@ -228,14 +251,17 @@ public sealed class LithophaneGrid
             BaseHeightMm = Math.Clamp(settings.OpeningMm * 0.1, 1, 4);
         }
         BottomAngle = Math.Acos(bottomZ / Radius);
-        InnerBottomAngle = settings.InternalFit
-            ? Math.PI - Math.Asin((settings.OpeningMm / 2 + LithophaneSettings.FitWallMm) / innerRadius)
-            : BottomAngle;
-        InnerJoinZ = settings.InternalFit ? innerRadius * Math.Cos(InnerBottomAngle) : bottomZ;
+        if (!HasBaseRing)
+        {
+            InnerBottomAngle = settings.InternalFit
+                ? Math.PI - Math.Asin((settings.OpeningMm / 2 + LithophaneSettings.FitWallMm) / innerRadius)
+                : BottomAngle;
+            InnerJoinZ = settings.InternalFit ? innerRadius * Math.Cos(InnerBottomAngle) : bottomZ;
+        }
         Rows = TopRows + (int)Math.Ceiling((BottomAngle - Math.PI / 2) * Radius / settings.ResolutionMm);
         RimSegments = settings.InternalFit ? (settings.PrintBrim ? 6 : 4)
             : settings.Hanging && settings.PrintAnchor ? 6
-            : settings.HasBaseFit ? (BaseHeightMm > 0 ? 6 : 4) + (settings.PrintBrim ? 2 : 0)
+            : settings.HasBaseFit ? (BaseHeightMm > 0 ? 6 : 5) + (settings.PrintBrim ? 2 : 0)
             : BaseHeightMm > 0 ? 3 : 1;
         PrintFootRadiusMm = BaseRadiusMm + (settings.Hanging && settings.PrintAnchor
             ? Math.Clamp(settings.OpeningMm * 0.15, 3, 6) : 0);
@@ -247,6 +273,10 @@ public sealed class LithophaneGrid
     public int Rows { get; }
     public double BottomAngle { get; }
     public double InnerBottomAngle { get; }
+    // Collar-free plug tube: the reinforcing ring inside the sphere, which
+    // meets the inner surface at this radius and InnerJoinZ.
+    public bool HasBaseRing { get; }
+    public double BaseRingRadiusMm { get; }
     public double InnerJoinZ { get; }
     public double BaseHeightMm { get; }
     public double BaseRadiusMm => Radius * Math.Sin(BottomAngle);

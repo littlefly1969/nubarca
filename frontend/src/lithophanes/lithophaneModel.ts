@@ -93,10 +93,11 @@ export function lithophaneGrid(s: LithophaneSettings) {
   const radius = s.diameterMm / 2;
   const columns = 4 * Math.ceil(Math.PI * s.diameterMm / s.resolutionMm / 4);
   const top = Math.ceil(Math.PI * radius / 2 / s.resolutionMm);
-  const innerRadius = radius - (s.externalRelief ? (s.backgroundThicknessMm ?? s.minThicknessMm) : s.minThicknessMm);
+  let innerRadius = radius - (s.externalRelief ? (s.backgroundThicknessMm ?? s.minThicknessMm) : s.minThicknessMm);
   const opening = s.openingMm / 2;
   let bottomZ = -Math.sqrt(innerRadius ** 2 - opening ** 2);
   if (hasBaseFit(s) && !s.hanging && !s.baseCollar) {
+    innerRadius = radius - (s.backgroundThicknessMm ?? s.minThicknessMm);
     // Collar-free plug tube: cut where the inner surface reaches the bore, so
     // the shell fuses onto the tube's wall, keeping a 0.2 mm ledge outside the tube.
     const bore = opening - (s.baseFitWallMm ?? 0);
@@ -111,7 +112,7 @@ export function lithophaneGrid(s: LithophaneSettings) {
   const rows = top + Math.ceil((bottom - Math.PI / 2) * radius / s.resolutionMm);
   const rimSegments = s.internalFit ? (s.printBrim ? 6 : 4)
     : s.hanging ? (s.printAnchor ? 6 : 1)
-    : hasBaseFit(s) ? (s.baseCollar ? 6 : 4) + (s.printBrim ? 2 : 0) : s.baseCollar ? 3 : 1;
+    : hasBaseFit(s) ? (s.baseCollar ? 6 : 5) + (s.printBrim ? 2 : 0) : s.baseCollar ? 3 : 1;
   return { radius, columns, top, bottom, rows, triangles: 4 * columns * rows + 2 * columns * (rimSegments - 1) };
 }
 

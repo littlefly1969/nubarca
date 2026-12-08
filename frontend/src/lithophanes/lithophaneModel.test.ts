@@ -41,11 +41,11 @@ describe('lithophane form feedback', () => {
     expect(lithophaneTriangleCount(collar)).toBe(1253280);
     expect(lithophaneTriangleCount(fit)).toBe(1258320);
     expect(validLithophaneSettings(fit)).toBe(true);
-    // Without the collar: 4 bands instead of 1, and the sphere is cut lower,
-    // where its inner surface reaches the bore (4 more rows); a brim adds 2 bands.
+    // Without the collar: 5 bands instead of 1 (tube and inner ring), and the sphere is cut
+    // lower, where its inner surface reaches the bore (4 more rows); a brim adds 2 bands.
     const bare = { ...fit, baseCollar: false };
     expect(lithophaneTriangleCount({ ...bare, baseFitLengthMm: null, baseFitWallMm: null })).toBe(1266720);
-    expect(lithophaneTriangleCount(bare)).toBe(1285200); // server: 1266720 + 4 rows × 4 × 840 + 6 × 840
+    expect(lithophaneTriangleCount(bare)).toBe(1286880); // server: 1266720 + 4 rows × 4 × 840 + 8 × 840
     expect(lithophaneTriangleCount({ ...bare, printBrim: true }) - lithophaneTriangleCount(bare)).toBe(4 * 840);
     expect(validLithophaneSettings({ ...bare, printBrim: true })).toBe(true);
     expect(validLithophaneSettings({ ...collar, printBrim: true })).toBe(false);

@@ -142,7 +142,9 @@ public static class LithophaneMesh
                         }
                         else profile.Add((opening, end));
                         profile.Add((bore, end));
-                        if (collar) profile.Add((bore, z));
+                        // With the collar the bore rises to the sphere's rim; without
+                        // it, on into the reinforcing ring inside the sphere.
+                        profile.Add((bore, collar ? z : z + (float)LithophaneSettings.BaseRingMm));
                         var a = nextOuter[col]; var b = nextOuter[col + 1];
                         if (collar)
                         {
@@ -192,7 +194,8 @@ public static class LithophaneMesh
             var theta = grid.Theta(row);
             var sin = Math.Sin(theta);
             var cos = Math.Cos(theta);
-            var (innerSin, innerCos) = settings.InternalFit ? Math.SinCos(grid.InnerTheta(row)) : (sin, cos);
+            var innerOwn = settings.InternalFit || grid.HasBaseRing;
+            var (innerSin, innerCos) = innerOwn ? Math.SinCos(grid.InnerTheta(row)) : (sin, cos);
             for (var col = 0; col < grid.Columns; col++)
             {
                 var direction = row == 0 ? Vector3.UnitZ
@@ -200,19 +203,21 @@ public static class LithophaneMesh
                 var wall = LithophaneSurface.Wall(settings, grid, map[col, row], row, col);
                 outside[col] = direction * (float)(settings.ExternalRelief ? settings.InnerRadiusMm + wall : grid.Radius);
                 inside[col] = direction * (float)(settings.ExternalRelief ? settings.InnerRadiusMm : grid.Radius - wall);
-                if (settings.InternalFit && row > grid.TopRows)
+                if (innerOwn && row > grid.TopRows)
                 {
+                    // The inner rows end where the joint (sleeve or ring) meets them.
+                    var r = settings.ExternalRelief ? settings.InnerRadiusMm : grid.Radius - wall;
                     inside[col] = new Vector3(
-                        (float)(settings.InnerRadiusMm * innerSin * longitudeSin[col]),
-                        (float)(-settings.InnerRadiusMm * innerSin * longitudeCos[col]),
-                        (float)(settings.InnerRadiusMm * innerCos));
+                        (float)(r * innerSin * longitudeSin[col]),
+                        (float)(-r * innerSin * longitudeCos[col]),
+                        (float)(r * innerCos));
                 }
                 if (row == grid.Rows)
                 {
-                    var innerRadius = settings.OpeningMm / 2 + (settings.InternalFit ? LithophaneSettings.FitWallMm : 0)
-                        - (settings.HasBaseFit && grid.BaseHeightMm == 0 ? settings.BaseFitWallMm!.Value : 0);
+                    var innerRadius = grid.HasBaseRing ? grid.BaseRingRadiusMm
+                        : settings.OpeningMm / 2 + (settings.InternalFit ? LithophaneSettings.FitWallMm : 0);
                     inside[col] = new Vector3((float)(innerRadius * longitudeSin[col]),
-                        (float)(-innerRadius * longitudeCos[col]), settings.InternalFit ? (float)grid.InnerJoinZ : outside[col].Z);
+                        (float)(-innerRadius * longitudeCos[col]), innerOwn ? (float)grid.InnerJoinZ : outside[col].Z);
                 }
             }
             // Exact same vertex at the seam, not sin(2π)'s rounded neighbour.
