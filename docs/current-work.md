@@ -49,7 +49,10 @@ is built is described by `ARCHITECTURE.md`.
   plus `laboratory.lithophanes`, rechecked by workers. See [lithophanes.md](lithophanes.md).
 
 - Photo text: owner/share print and guestbook accept an optional `textLayout`
-  (`below`, `overlay`, `bubble`; normalized x/y and width/height, left/right tail).
+  (`below`, `overlay`, `bubble`; normalized x/y and width/height, left/right tail;
+  bubble `shape` `rect`/`cloud` and fill `opacity` 0–1, absent = opaque rectangle).
+  Cloud geometry lives once in `cloudOutline` (contracts) and is mirrored by the
+  server renderer; the TV approximates it with grouped round puffs.
   Editors share numeric controls and drag/arrow-key positioning. Guestbook stores
   the composition separately from the immutable photograph; web and native TV
   render it. Missing layout preserves existing designs. Owner print fingerprints

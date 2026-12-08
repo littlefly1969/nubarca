@@ -6,10 +6,10 @@
 .photo-text-overlay[tabindex] { cursor: move; touch-action: none; user-select: none; }
 .photo-text-overlay:focus-visible { outline: 2px solid #00d4ff; outline-offset: 2px; }
 .photo-text-bubble { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.photo-text-bubble path { fill: white; stroke: #171717; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.photo-text-bubble path, .photo-text-bubble ellipse { fill: white; stroke: #171717; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .photo-text-overlay--bubble { color: #171717; text-shadow: none; }
 .photo-text-overlay-words { position: absolute; inset: 8%; display: flex; flex-direction: column; justify-content: center; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.2; }
-.photo-text-overlay--bubble .photo-text-overlay-words { bottom: 24%; }
 .photo-text-signature { display: block; margin-top: .4em; font-size: .75em; }
 .guestbook-memory-photo { position: relative; }
 .guestbook-memory--overlay .guestbook-memory-ornament { display: none; }
+.photo-text-controls input[type=range] { width: 9rem; }
