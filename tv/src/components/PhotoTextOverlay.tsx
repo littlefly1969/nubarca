@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { cloudOutline, photoTextWordsInset, type PhotoTextLayout } from '../../../packages/contracts/src/photoText';
+import type { PhotoTextLayout } from '../../../packages/contracts/src/photoText';
+import { cloudPuffs, photoTextWordsInset } from '../lib/photoTextBubble';
 
 /** The same normalized frame as the web card, with measured, complete text. */
 export function PhotoTextOverlay({ layout, text, author, width, height }: {
@@ -41,7 +42,7 @@ export function PhotoTextOverlay({ layout, text, author, width, height }: {
  * (an outlined layer under a white one), composited as one group so the
  * chosen transparency applies once to the whole cloud. */
 function CloudShape({ layout, w, h }: { layout: PhotoTextLayout; w: number; h: number }) {
-  const { puffs } = cloudOutline(layout.tail);
+  const puffs = cloudPuffs(layout.tail);
   const n = 11; const blobs: { cx: number; cy: number; rx: number; ry: number }[] = [
     { cx: 50, cy: 41, rx: 42, ry: 34 },
     ...Array.from({ length: n }, (_, i) => {
