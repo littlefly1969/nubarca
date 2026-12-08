@@ -3,6 +3,7 @@ import type { LithophaneSettings } from '@nubarca/api-client';
 import { PhotoCropFrame } from '../party/PhotoCropFrame';
 import { mediumPreviewUrl } from '../components/files/types';
 import { useI18n } from '../i18n';
+import { fitPhotoLatitude, photoLatitudeRange } from './lithophaneModel';
 
 const RATIOS = [['1', '1:1'], ['1.3333333333333333', '4:3'], ['0.75', '3:4'], ['1.7777777777777777', '16:9'], ['0.5625', '9:16']];
 
@@ -13,7 +14,9 @@ export function LithophanePhotoEditor({ fileId, settings, onChange: change, disa
   disabled?: boolean;
 }) {
   const { t, formatNumber } = useI18n();
-  const onChange = (value: LithophaneSettings) => { if (!disabled) change(value); };
+  // A bigger or differently shaped frame may no longer fit as high or low: move it back.
+  const onChange = (value: LithophaneSettings) => { if (!disabled) change(fitPhotoLatitude(value)); };
+  const [lowest, highest] = photoLatitudeRange(settings);
   const [aspect, setAspect] = useState<number | null>(null);
   const frame = settings.frameAspect ?? settings.pictureWidthDegrees / settings.pictureHeightDegrees;
   const ratioValue = String(frame);
@@ -53,5 +56,12 @@ export function LithophanePhotoEditor({ fileId, settings, onChange: change, disa
       <output>{formatNumber((settings.pictureScale ?? 0.8) * 100, { maximumFractionDigits: 0 })}%</output>
     </label>
     <p className="lithophane-hint">{t('lithophane.photoSizeHelp')}</p>
+    <label>{t('lithophane.photoLatitude')}
+      <input type="range" min={lowest} max={highest} step={1} value={settings.photoLatitudeDegrees ?? 0}
+        data-testid="lithophane-photo-latitude"
+        onChange={(e) => onChange({ ...settings, photoLatitudeDegrees: Number(e.target.value) })} />
+      <output>{formatNumber(settings.photoLatitudeDegrees ?? 0, { maximumFractionDigits: 0, signDisplay: 'exceptZero' })}°</output>
+    </label>
+    <p className="lithophane-hint">{t('lithophane.photoLatitudeHelp')}</p>
   </fieldset>;
 }

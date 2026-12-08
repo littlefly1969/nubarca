@@ -42,9 +42,15 @@ public static class LithophaneImage
         var mmPerDegree = grid.Radius * Math.PI / 180;
         try
         {
-            Photo(result, photo, settings, grid, placed, lonLeft, lonRight, latTop, latBottom, ct);
+            if (settings.PhotoLatitudeDegrees is { } elevation)
+                Projected(result, photo, settings, grid, placed, lonLeft, lonRight, latTop - 90, latBottom - 90, 90 - elevation, ct);
+            else
+                Photo(result, photo, settings, grid, placed, lonLeft, lonRight, latTop, latBottom, ct);
+            // Down its middle the projected frame is exact, so words above or
+            // below it follow it up or down.
+            var shift = settings.PhotoLatitudeDegrees ?? 0;
             LithophaneText.Apply(result, settings,
-                new((lonLeft + lonRight) / 2, latTop * mmPerDegree, latBottom * mmPerDegree), ct: ct);
+                new((lonLeft + lonRight) / 2, (latTop - shift) * mmPerDegree, (latBottom - shift) * mmPerDegree), ct: ct);
             return result;
         }
         catch { result.Dispose(); throw; }
@@ -85,6 +91,38 @@ public static class LithophaneImage
                 var x = Math.Clamp((u - placed.Left) / placed.Width, 0, 1);
                 var y = Math.Clamp((v - placed.Top) / placed.Height, 0, 1);
                 var tone = Tone(photo, x, y, settings, out var alpha);
+                if (settings.UseSourceAlpha) coverage = (byte)Math.Round(coverage * alpha);
+                result[col, row] = new La16(tone, coverage);
+            }
+        }
+    }
+
+    // The same frame, coverage ramp and sampling, through LithophaneProjection
+    // around the photograph's own centre instead of longitude and latitude.
+    private static void Projected(Image<La16> result, Image<Rgba32> photo, LithophaneSettings settings, LithophaneGrid grid,
+        FrameRect placed, double left, double right, double top, double bottom, double centreTheta, CancellationToken ct)
+    {
+        var mmPerDegree = grid.Radius * Math.PI / 180;
+        if (right <= left || bottom <= top) return;
+        var width = settings.PhotoWidthDegrees;
+        var height = settings.PhotoHeightDegrees;
+        for (var row = 1; row < grid.Rows; row++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var theta = grid.DesignTheta(row, settings.Hanging) * 180 / Math.PI;
+            for (var col = 0; col < grid.Columns; col++)
+            {
+                var (x, y) = LithophaneProjection.ToPlane(theta, grid.DesignLongitude(col, settings.Hanging), centreTheta);
+                var cx = Math.Clamp(x, left, right);
+                var cy = Math.Clamp(y, top, bottom);
+                var distance = Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) * mmPerDegree;
+                if (distance >= LithophaneSettings.BlendMm) continue;
+                var s = 1 - distance / LithophaneSettings.BlendMm;
+                var coverage = distance == 0 ? (byte)255 : (byte)Math.Round(255 * s * s * (3 - 2 * s));
+                if (coverage == 0) continue;
+                var u = Math.Clamp((cx / width + 0.5 - placed.Left) / placed.Width, 0, 1);
+                var v = Math.Clamp((cy / height + 0.5 - placed.Top) / placed.Height, 0, 1);
+                var tone = Tone(photo, u, v, settings, out var alpha);
                 if (settings.UseSourceAlpha) coverage = (byte)Math.Round(coverage * alpha);
                 result[col, row] = new La16(tone, coverage);
             }
