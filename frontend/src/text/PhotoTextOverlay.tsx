@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
-import { photoTextRect, type PhotoTextLayout } from '@nubarca/contracts';
+import { cloudOutline, photoTextRect, photoTextWordsInset, type PhotoTextLayout } from '@nubarca/contracts';
 import { useI18n } from '../i18n';
 import './photoText.css';
 
@@ -27,9 +27,11 @@ export function PhotoTextOverlay({ text, author, layout, font, onChange }: {
     observer?.observe(box);
     document.fonts?.ready.then(fit);
     return () => observer?.disconnect();
-  }, [text, author, layout.width, layout.height, layout.mode, font?.family]);
+  }, [text, author, layout.width, layout.height, layout.mode, layout.shape, font?.family]);
   if (layout.mode === 'below') return null;
   const rect = photoTextRect(layout);
+  const cloud = layout.mode === 'bubble' && layout.shape === 'cloud';
+  const inset = photoTextWordsInset(layout);
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const start = drag.current; const parent = ref.current?.parentElement?.getBoundingClientRect();
     if (!start || !parent || start.id !== e.pointerId || !onChange || !parent.width || !parent.height) return;
@@ -38,7 +40,7 @@ export function PhotoTextOverlay({ text, author, layout, font, onChange }: {
       y: clamp(start.y + (e.clientY - start.py) / (parent.height * (1 - layout.height))) });
   };
   return <div ref={ref} className={`photo-text-overlay photo-text-overlay--${layout.mode}`}
-    data-testid="photo-text-overlay" data-tail={layout.tail}
+    data-testid="photo-text-overlay" data-tail={layout.tail} data-shape={layout.mode === 'bubble' ? layout.shape ?? 'rect' : undefined}
     style={{ left: `${rect.left * 100}%`, top: `${rect.top * 100}%`, width: `${rect.width * 100}%`, height: `${rect.height * 100}%`,
       fontFamily: font?.family, fontWeight: font?.weight } as CSSProperties}
     role={onChange ? 'group' : undefined} tabIndex={onChange ? 0 : undefined}
@@ -56,9 +58,20 @@ export function PhotoTextOverlay({ text, author, layout, font, onChange }: {
       e.preventDefault(); e.stopPropagation();
       onChange({ ...layout, x: Math.max(0, Math.min(1, layout.x + dx)), y: Math.max(0, Math.min(1, layout.y + dy)) });
     } : undefined}>
-    {layout.mode === 'bubble' && <svg className="photo-text-bubble" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      <path d={layout.tail === 'left' ? 'M1 1 H99 V84 H32 L16 98 L20 84 H1 Z' : 'M1 1 H99 V84 H80 L84 98 L68 84 H1 Z'} />
+    {layout.mode === 'bubble' && <svg className="photo-text-bubble" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"
+      style={{ fillOpacity: layout.opacity ?? 1 }}>
+      {cloud ? <BubbleCloud tail={layout.tail} />
+        : <path d={layout.tail === 'left' ? 'M1 1 H99 V84 H32 L16 98 L20 84 H1 Z' : 'M1 1 H99 V84 H80 L84 98 L68 84 H1 Z'} />}
     </svg>}
-    <div className="photo-text-overlay-words" ref={words}><span>{text}</span>{author && <span className="photo-text-signature">— {author}</span>}</div>
+    <div className="photo-text-overlay-words" ref={words} style={{ left: `${inset.left * 100}%`, top: `${inset.top * 100}%`,
+      right: `${inset.right * 100}%`, bottom: `${inset.bottom * 100}%` }}><span>{text}</span>{author && <span className="photo-text-signature">— {author}</span>}</div>
   </div>;
+}
+
+function BubbleCloud({ tail }: { tail: 'left' | 'right' }) {
+  const { body, puffs } = cloudOutline(tail);
+  return <>
+    <path d={`M${body.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(' L')} Z`} />
+    {puffs.map((p) => <ellipse key={`${p.cx}-${p.cy}`} cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} />)}
+  </>;
 }
