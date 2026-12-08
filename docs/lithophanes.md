@@ -82,6 +82,20 @@ fits within 280° width and 140° height and leaves the opening plus blend clear
 Preview and generation calculate this area with the same settings. Changing a
 photo resets its pan/zoom; changing sphere size does not reset the crop.
 
+`photoLatitudeDegrees` (−60…60, new projects 0) raises (+) or lowers (−) the
+photograph's centre from the equator, in the sphere as it is used (a hanging
+sphere is raised towards its hook). With it the photograph is laid with an
+azimuthal equidistant projection around its own centre
+(`LithophaneProjection`): every distance from the centre is exact, so the
+photo keeps its shape wherever it sits and its edges narrow far less than in
+the longitude/latitude drawing, where widths shrink with the cosine of the
+latitude. Validation checks that every point of the frame, corners included
+(off the equator they reach further than its middle), keeps the opening and
+its blend clear; the editor's slider offers only those positions and moves
+the photo back when a larger frame no longer fits. Words placed above or
+below the photo follow it. Absent, the original equator-centred drawing is
+kept byte for byte.
+
 Both new numeric fields are absent from legacy settings, preserving their
 serialized fingerprint and old map. An old project's angular settings still
 render exactly as saved; editing its size/proportions opts into the new framing.

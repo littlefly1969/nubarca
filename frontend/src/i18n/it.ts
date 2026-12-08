@@ -74,6 +74,8 @@ const it = {
   "lithophane.resetCrop": "Ricentra il ritaglio",
   "lithophane.photoSize": "2. Dimensione sulla sfera",
   "lithophane.photoSizeHelp": "Ingrandisce il ritaglio sulla sfera mantenendo le proporzioni. Gli angoli sono calcolati automaticamente, lasciando spazio al foro e alla calotta.",
+  "lithophane.photoLatitude": "3. Altezza sulla sfera",
+  "lithophane.photoLatitudeHelp": "Alza o abbassa la foto rispetto all'equatore, in gradi. La foto mantiene la sua forma ovunque si trovi; il cursore si ferma prima che tocchi il foro.",
   "lithophane.useMode": "Come userai la sfera",
   "lithophane.standing": "Da appoggio",
   "lithophane.hanging": "Appesa, con calotta a filo",

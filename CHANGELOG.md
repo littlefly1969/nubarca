@@ -4,9 +4,14 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.24 — 2026-12-08
+
+- TV OTA bundle builds again: the TV's speech bubble imported its cloud geometry from the shared contracts package, which the TV bundler cannot reach, so the 0.4.22 and 0.4.23 OTA bundles failed. The TV now keeps its own copy, checked against the contract by a test, and a test refuses any non-type import from outside `tv/`.
+
 ## 0.4.23 — 2026-12-08
 
-- TV OTA bundle builds again: the TV's speech bubble imported its cloud geometry from the shared contracts package, which the TV bundler cannot reach, so the 0.4.22 OTA bundle failed. The TV now keeps its own copy, checked against the contract by a test, and a test refuses any non-type import from outside `tv/`.
+- Standing plug tube without the collar: a 1.6 mm ring inside the sphere carries the tube's bore up and returns to the shell at 45°. Near the opening the sphere's floor is almost flat, so before the tube and the sphere shared only one or two printed layers and the tube came off cleanly. The outside is unchanged, the bore stays clear and nothing overhangs more than 45°.
+- Lithophane photo height: a new "Height on the sphere" slider raises or lowers the photo from the equator (−60° to 60°). The photo is now laid with a projection centred on itself, so it keeps its shape wherever it sits and its edges narrow far less (with the default frame the middle of the top and bottom edges keeps about 83% of its width, against 56% before). The slider stops before the photo, corners included, reaches the opening, and words above or below the photo move with it. New projects use it; existing projects keep their original drawing until the slider is used.
 
 ## 0.4.22 — 2026-12-08
 

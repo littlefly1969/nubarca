@@ -377,7 +377,7 @@ public sealed class LithophaneStudioTests
         // Same sphere rows as the plain shell (a collar-free tube cuts the sphere a little lower,
         // so compare per row) plus the tube's own bands.
         Assert.Equal(4 * grid.Columns * grid.Rows + 2 * grid.Columns * (collar ? 2 : 0)
-            + (6 + (brim ? 4 : 0)) * grid.Columns, grid.TriangleCount);
+            + ((collar ? 6 : 8) + (brim ? 4 : 0)) * grid.Columns, grid.TriangleCount);
         if (collar)
             Assert.Equal(new LithophaneGrid(s with { BaseFitLengthMm = null, BaseFitWallMm = null, PrintBrim = false }).Rows, grid.Rows);
         var vertices = CheckMesh(body);
@@ -411,6 +411,23 @@ public sealed class LithophaneStudioTests
                 var crossings = triangles.Count(t => RayUpHits(t.A, t.B, t.C, x, y, z));
                 Assert.True(crossings % 2 == 1, $"Gap above the tube at r={r:0.00}");
             }
+        if (!collar)
+        {
+            // The ring inside the sphere: solid right above the bore, well
+            // above the two layers the shell alone shares with the tube, and
+            // the bore itself stays clear up to the ring's top.
+            var ringTop = (float)foot + (float)LithophaneSettings.BaseRingMm;
+            foreach (var angle in new[] { 0.3, 1.9, 4.4 })
+            {
+                bool Inside(double r, float height) => triangles.Count(t => RayUpHits(t.A, t.B, t.C,
+                    (float)(r * Math.Cos(angle)), (float)(r * Math.Sin(angle)), height)) % 2 == 1;
+                Assert.True(Inside(opening / 2 - wall + 0.1, ringTop - 0.3f), "No ring above the bore");
+                Assert.True(Inside(opening / 2 - wall + Math.Min(wall / 2, 0.5), (float)foot + 0.6f), "No ring over the tube wall");
+                Assert.False(Inside(opening / 2 - wall - 0.1, ringTop - 0.3f), "Ring narrows the bore");
+            }
+            Assert.True(vertices.Max(v => v.Z < joinZ + 2 && Math.Sqrt(v.X * v.X + v.Y * v.Y) < opening / 2 - wall + 1e-3 ? v.Z : float.MinValue)
+                >= ringTop - 1e-3);
+        }
 
         static bool RayUpHits(Vector3 a, Vector3 b, Vector3 c, float x, float y, float z)
         {
@@ -433,7 +450,7 @@ public sealed class LithophaneStudioTests
         };
         var grid = new LithophaneGrid(bare);
         // Pinned in lithophaneModel.test.ts too.
-        Assert.Equal(1285200, grid.TriangleCount);
+        Assert.Equal(1286880, grid.TriangleCount);
         Assert.Equal(1266720, new LithophaneGrid(bare with { BaseFitLengthMm = null, BaseFitWallMm = null }).TriangleCount);
         // The inner surface meets the bore exactly on the cut plane.
         var z = grid.Radius * Math.Cos(grid.BottomAngle);

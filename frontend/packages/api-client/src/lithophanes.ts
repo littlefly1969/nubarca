@@ -22,6 +22,11 @@ export interface LithophaneSettings {
   frameAspect?: number | null;
   /** Fraction of the largest crop area that fits away from the opening (0.2–1). */
   pictureScale?: number | null;
+  /**
+   * Degrees the photograph's centre is raised (+) or lowered (−) from the equator, −60…60, laid with a
+   * projection centred on the photograph. Absent: the original equator-centred longitude/latitude drawing.
+   */
+  photoLatitudeDegrees?: number | null;
   resolutionMm: number;
   pictureWidthDegrees: number;
   pictureHeightDegrees: number;
