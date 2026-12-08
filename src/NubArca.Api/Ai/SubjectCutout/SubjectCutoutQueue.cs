@@ -9,7 +9,7 @@ namespace NubArca.Api.Ai.SubjectCutout;
 // Waiting references only: the generated PNG is an ordinary owner file.
 public sealed class SubjectCutoutQueue(AppDbContext db, TimeProvider clock)
 {
-    private const int MaxItems = 200;
+    public const int MaxItems = 200;
     private IQueryable<FileItem> Sources(Guid owner) => PhotoExportEligibility.EligiblePhotos(db, owner);
 
     public async Task<IReadOnlyList<LithophaneQueueEntry>> ListAsync(Guid owner, CancellationToken ct)
@@ -31,7 +31,16 @@ public sealed class SubjectCutoutQueue(AppDbContext db, TimeProvider clock)
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await TreeMutationLock.AcquireAsync(db, owner, ct);
             var eligible = (await Sources(owner).Where(x => ids.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct)).ToHashSet();
+            // Every reference of the owner, to keep adds idempotent; only the
+            // ones still eligible (shown by ListAsync) count towards the limit.
+            // A trashed or vaulted photo keeps its reference, so restoring it
+            // brings it back in its place, but it never takes a visible slot;
+            // a definitive deletion cascades the reference away.
             var queued = (await db.SubjectCutoutQueueItems.AsNoTracking().Where(x => x.OwnerUserId == owner).Select(x => x.FileItemId).ToListAsync(ct)).ToHashSet();
+            var visible = await (from q in db.SubjectCutoutQueueItems
+                                 join f in Sources(owner) on q.FileItemId equals f.Id
+                                 where q.OwnerUserId == owner
+                                 select q.FileItemId).CountAsync(ct);
             var added = new List<Guid>();
             var skipped = new List<LithophaneQueueSkip>();
             var now = clock.GetUtcNow().UtcDateTime;
@@ -39,9 +48,9 @@ public sealed class SubjectCutoutQueue(AppDbContext db, TimeProvider clock)
             {
                 if (!eligible.Contains(id)) { skipped.Add(new(id, "not_a_photo")); continue; }
                 if (queued.Contains(id)) { added.Add(id); continue; }
-                if (queued.Count >= MaxItems) { skipped.Add(new(id, "queue_full")); continue; }
+                if (visible >= MaxItems) { skipped.Add(new(id, "queue_full")); continue; }
                 db.SubjectCutoutQueueItems.Add(new SubjectCutoutQueueItem { OwnerUserId = owner, FileItemId = id, AddedAt = now.AddTicks(added.Count) });
-                queued.Add(id); added.Add(id);
+                queued.Add(id); added.Add(id); visible++;
             }
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

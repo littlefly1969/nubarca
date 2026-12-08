@@ -123,25 +123,38 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
         var ids = (fileItemIds ?? []).Where(x => x != Guid.Empty).Distinct().ToList();
         if (ids.Count == 0) throw new LithophaneException("no_items");
         if (ids.Count > MaxQueueItems) throw new LithophaneException("batch_limit_exceeded");
-        var eligible = await Sources(owner).Where(x => ids.Contains(x.Id))
-            .Select(x => new { x.Id, x.SizeBytes }).ToDictionaryAsync(x => x.Id, x => x.SizeBytes, ct);
-        var queued = (await db.LithophaneQueueItems.AsNoTracking().Where(x => x.OwnerUserId == owner)
-            .Select(x => x.FileItemId).ToListAsync(ct)).ToHashSet();
-        var added = new List<Guid>();
-        var skipped = new List<LithophaneQueueSkip>();
-        var now = clock.GetUtcNow().UtcDateTime;
-        foreach (var id in ids)
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            if (!eligible.TryGetValue(id, out var size)) { skipped.Add(new(id, "not_a_photo")); continue; }
-            if (queued.Contains(id)) { added.Add(id); continue; }
-            if (size > MaxSourceBytes) { skipped.Add(new(id, "image_too_large")); continue; }
-            if (queued.Count >= MaxQueueItems) { skipped.Add(new(id, "queue_full")); continue; }
-            // Distinct ticks keep the selection order on databases that sort ties by key.
-            db.LithophaneQueueItems.Add(new LithophaneQueueItem { OwnerUserId = owner, FileItemId = id, AddedAt = now.AddTicks(added.Count) });
-            queued.Add(id); added.Add(id);
-        }
-        await db.SaveChangesAsync(ct);
-        return new(added, skipped);
+            // Serialized per owner, so two concurrent adds cannot both take the last slot.
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await TreeMutationLock.AcquireAsync(db, owner, ct);
+            var eligible = await Sources(owner).Where(x => ids.Contains(x.Id))
+                .Select(x => new { x.Id, x.SizeBytes }).ToDictionaryAsync(x => x.Id, x => x.SizeBytes, ct);
+            var queued = (await db.LithophaneQueueItems.AsNoTracking().Where(x => x.OwnerUserId == owner)
+                .Select(x => x.FileItemId).ToListAsync(ct)).ToHashSet();
+            // Only what ListQueueAsync shows counts towards the limit: a trashed
+            // or vaulted photo keeps its place for a restore, never a slot.
+            var visible = await (from q in db.LithophaneQueueItems
+                                 join f in Sources(owner) on q.FileItemId equals f.Id
+                                 where q.OwnerUserId == owner
+                                 select q.FileItemId).CountAsync(ct);
+            var added = new List<Guid>();
+            var skipped = new List<LithophaneQueueSkip>();
+            var now = clock.GetUtcNow().UtcDateTime;
+            foreach (var id in ids)
+            {
+                if (!eligible.TryGetValue(id, out var size)) { skipped.Add(new(id, "not_a_photo")); continue; }
+                if (queued.Contains(id)) { added.Add(id); continue; }
+                if (size > MaxSourceBytes) { skipped.Add(new(id, "image_too_large")); continue; }
+                if (visible >= MaxQueueItems) { skipped.Add(new(id, "queue_full")); continue; }
+                // Distinct ticks keep the selection order on databases that sort ties by key.
+                db.LithophaneQueueItems.Add(new LithophaneQueueItem { OwnerUserId = owner, FileItemId = id, AddedAt = now.AddTicks(added.Count) });
+                queued.Add(id); added.Add(id); visible++;
+            }
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return new LithophaneQueueResult(added, skipped);
+        });
     }
 
     public async Task<bool> RemoveFromQueueAsync(Guid owner, Guid fileItemId, CancellationToken ct) =>
@@ -442,6 +455,18 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
         }
     }
 
+    // Records a strip only onto the map it was drawn from, for an unfinished
+    // project of the strip's engine; 0 when a reset or publication came first.
+    internal static Task<int> InsertStripAsync(AppDbContext db, LithophaneStrip strip, string mapKey, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO lithophane_strips ("ProjectId", "FirstRow", "EndRow", "StorageKey", "EngineVersion")
+            SELECT {strip.ProjectId}, {strip.FirstRow}, {strip.EndRow}, {strip.StorageKey}, {strip.EngineVersion}
+            WHERE EXISTS (SELECT 1 FROM lithophane_projects
+                WHERE "Id" = {strip.ProjectId} AND "PixelMapStorageKey" = {mapKey}
+                  AND "EngineVersion" = {strip.EngineVersion} AND "ArtifactStorageKey" IS NULL)
+            ON CONFLICT ("ProjectId", "FirstRow") DO NOTHING
+            """, ct);
+
     // True when every durable checkpoint of the project belongs to this engine.
     private async Task<bool> CheckpointsCurrentAsync(Guid projectId, CancellationToken ct)
     {
@@ -593,14 +618,7 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
                     // may own a given strip, with no failed INSERT transaction.
                     // Only onto the map this strip was drawn from, of this
                     // engine: a reset in between makes the insert a no-op.
-                    var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO lithophane_strips ("ProjectId", "FirstRow", "EndRow", "StorageKey", "EngineVersion")
-                        SELECT {strip.ProjectId}, {strip.FirstRow}, {strip.EndRow}, {strip.StorageKey}, {strip.EngineVersion}
-                        WHERE EXISTS (SELECT 1 FROM lithophane_projects
-                            WHERE "Id" = {strip.ProjectId} AND "PixelMapStorageKey" = {mapKey}
-                              AND "EngineVersion" = {LithophaneEngine.Current} AND "ArtifactStorageKey" IS NULL)
-                        ON CONFLICT ("ProjectId", "FirstRow") DO NOTHING
-                        """, token);
+                    var inserted = await InsertStripAsync(db, strip, mapKey, token);
                     if (inserted > 0) return;
                     if (await db.LithophaneStrips.AsNoTracking().AnyAsync(x =>
                             x.ProjectId == strip.ProjectId && x.FirstRow == strip.FirstRow
