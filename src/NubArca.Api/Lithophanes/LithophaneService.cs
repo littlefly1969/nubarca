@@ -88,6 +88,7 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
                 Id = Guid.NewGuid(), OwnerUserId = owner, RequestId = request.RequestId,
                 FileItemId = source?.Id, SourceFileItemId = sourceId, Name = source?.Name ?? TextName(request.Settings),
                 SettingsJson = json, CreatedAt = clock.GetUtcNow().UtcDateTime,
+                EngineVersion = LithophaneEngine.Current, PixelMapEngineVersion = LithophaneEngine.Current,
             };
             var job = await jobs.EnqueueAsync(JobTypes.LithophaneGenerate, new LithophaneJobPayload(project.Id), cancellationToken: ct);
             project.JobId = job.Id;
@@ -122,25 +123,38 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
         var ids = (fileItemIds ?? []).Where(x => x != Guid.Empty).Distinct().ToList();
         if (ids.Count == 0) throw new LithophaneException("no_items");
         if (ids.Count > MaxQueueItems) throw new LithophaneException("batch_limit_exceeded");
-        var eligible = await Sources(owner).Where(x => ids.Contains(x.Id))
-            .Select(x => new { x.Id, x.SizeBytes }).ToDictionaryAsync(x => x.Id, x => x.SizeBytes, ct);
-        var queued = (await db.LithophaneQueueItems.AsNoTracking().Where(x => x.OwnerUserId == owner)
-            .Select(x => x.FileItemId).ToListAsync(ct)).ToHashSet();
-        var added = new List<Guid>();
-        var skipped = new List<LithophaneQueueSkip>();
-        var now = clock.GetUtcNow().UtcDateTime;
-        foreach (var id in ids)
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            if (!eligible.TryGetValue(id, out var size)) { skipped.Add(new(id, "not_a_photo")); continue; }
-            if (queued.Contains(id)) { added.Add(id); continue; }
-            if (size > MaxSourceBytes) { skipped.Add(new(id, "image_too_large")); continue; }
-            if (queued.Count >= MaxQueueItems) { skipped.Add(new(id, "queue_full")); continue; }
-            // Distinct ticks keep the selection order on databases that sort ties by key.
-            db.LithophaneQueueItems.Add(new LithophaneQueueItem { OwnerUserId = owner, FileItemId = id, AddedAt = now.AddTicks(added.Count) });
-            queued.Add(id); added.Add(id);
-        }
-        await db.SaveChangesAsync(ct);
-        return new(added, skipped);
+            // Serialized per owner, so two concurrent adds cannot both take the last slot.
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await TreeMutationLock.AcquireAsync(db, owner, ct);
+            var eligible = await Sources(owner).Where(x => ids.Contains(x.Id))
+                .Select(x => new { x.Id, x.SizeBytes }).ToDictionaryAsync(x => x.Id, x => x.SizeBytes, ct);
+            var queued = (await db.LithophaneQueueItems.AsNoTracking().Where(x => x.OwnerUserId == owner)
+                .Select(x => x.FileItemId).ToListAsync(ct)).ToHashSet();
+            // Only what ListQueueAsync shows counts towards the limit: a trashed
+            // or vaulted photo keeps its place for a restore, never a slot.
+            var visible = await (from q in db.LithophaneQueueItems
+                                 join f in Sources(owner) on q.FileItemId equals f.Id
+                                 where q.OwnerUserId == owner
+                                 select q.FileItemId).CountAsync(ct);
+            var added = new List<Guid>();
+            var skipped = new List<LithophaneQueueSkip>();
+            var now = clock.GetUtcNow().UtcDateTime;
+            foreach (var id in ids)
+            {
+                if (!eligible.TryGetValue(id, out var size)) { skipped.Add(new(id, "not_a_photo")); continue; }
+                if (queued.Contains(id)) { added.Add(id); continue; }
+                if (size > MaxSourceBytes) { skipped.Add(new(id, "image_too_large")); continue; }
+                if (visible >= MaxQueueItems) { skipped.Add(new(id, "queue_full")); continue; }
+                // Distinct ticks keep the selection order on databases that sort ties by key.
+                db.LithophaneQueueItems.Add(new LithophaneQueueItem { OwnerUserId = owner, FileItemId = id, AddedAt = now.AddTicks(added.Count) });
+                queued.Add(id); added.Add(id); visible++;
+            }
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return new LithophaneQueueResult(added, skipped);
+        });
     }
 
     public async Task<bool> RemoveFromQueueAsync(Guid owner, Guid fileItemId, CancellationToken ct) =>
@@ -192,6 +206,9 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
             .Select(x => new { x.Id, x.Status, x.CancellationRequested }).ToDictionaryAsync(x => x.Id, ct);
         var rowsById = await db.LithophaneStrips.Where(x => ids.Contains(x.ProjectId)).GroupBy(x => x.ProjectId)
             .Select(g => new { Id = g.Key, Rows = g.Max(x => x.EndRow) }).ToDictionaryAsync(x => x.Id, x => x.Rows, ct);
+        var artifactById = new Dictionary<Guid, (long Size, int Triangles)>();
+        foreach (var p in projects.Where(x => x.ArtifactStorageKey is not null))
+            if (await ArtifactNumbersAsync(p, ct) is { } numbers) artifactById[p.Id] = numbers;
         return projects.Select(p =>
         {
             jobById.TryGetValue(p.JobId, out var job);
@@ -203,9 +220,58 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
             var s = Settings(p); var grid = new LithophaneGrid(s);
             // A ready project has released its strips: every row is done.
             var completed = p.ArtifactStorageKey is not null ? grid.Rows : rowsById.GetValueOrDefault(p.Id);
+            // A published STL reports its own numbers, never today's estimate:
+            // a legacy engine may have drawn a different mesh for the same settings.
+            var (size, triangles) = artifactById.TryGetValue(p.Id, out var real) ? real : (grid.StlBytes, grid.TriangleCount);
             return new LithophaneSummary(p.Id, p.Name, p.FileItemId, s, status, completed,
-                grid.Rows, grid.TriangleCount, grid.StlBytes, p.CreatedAt, ready);
+                grid.Rows, triangles, size, p.CreatedAt, ready, p.EngineVersion,
+                CurrentEngine: p.EngineVersion == LithophaneEngine.Current);
         }).ToList();
+    }
+
+    // The published STL's size and triangle count, from its own 84-byte header.
+    // Recorded at publication; read once and kept for STLs published before.
+    private async Task<(long Size, int Triangles)?> ArtifactNumbersAsync(LithophaneProject p, CancellationToken ct)
+    {
+        if (p.ArtifactSizeBytes is { } known && p.ArtifactTriangleCount is { } count) return (known, count);
+        (long Size, int Triangles)? read;
+        try
+        {
+            await using var stream = await artifacts.OpenReadAsync(p.ArtifactStorageKey!, ct);
+            read = await ReadStlNumbersAsync(stream, ct);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or IOException) { return null; }
+        if (read is not { } numbers) return null;
+        await db.LithophaneProjects.Where(x => x.Id == p.Id && x.ArtifactStorageKey == p.ArtifactStorageKey)
+            .ExecuteUpdateAsync(x => x.SetProperty(v => v.ArtifactSizeBytes, numbers.Size)
+                .SetProperty(v => v.ArtifactTriangleCount, numbers.Triangles), ct);
+        return numbers;
+    }
+
+    internal static async Task<(long Size, int Triangles)?> ReadStlNumbersAsync(Stream stream, CancellationToken ct)
+    {
+        var header = new byte[84];
+        var read = 0;
+        while (read < header.Length)
+        {
+            var n = await stream.ReadAsync(header.AsMemory(read), ct);
+            if (n == 0) return null;
+            read += n;
+        }
+        var triangles = BitConverter.ToUInt32(header, 80);
+        long size;
+        if (stream.CanSeek) size = stream.Length;
+        else
+        {
+            size = read;
+            var buffer = new byte[65536];
+            int n;
+            while ((n = await stream.ReadAsync(buffer, ct)) > 0) size += n;
+        }
+        // A binary STL is its header plus 50 bytes a triangle; anything else is
+        // not something this service published.
+        if (triangles > int.MaxValue || size != 84 + 50L * triangles) return null;
+        return (size, (int)triangles);
     }
 
     public async Task<bool> CancelAsync(Guid owner, Guid id, CancellationToken ct)
@@ -289,7 +355,15 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
         await using var streamScope = stream;
         using var map = await Image.LoadAsync<La16>(stream, ct);
-        return await PreviewOfAsync(map, Settings(p), ct);
+        var preview = await PreviewOfAsync(map, Settings(p), ct);
+        // The picture is the project's own map; the sphere around it is drawn
+        // by today's engine. For a project of another engine that is an
+        // approximation, and the preview says so. A published STL's numbers
+        // are its own.
+        preview = preview with { EngineVersion = p.EngineVersion, Approximate = p.EngineVersion != LithophaneEngine.Current };
+        if (p.ArtifactStorageKey is not null && await ArtifactNumbersAsync(p, ct) is { } real)
+            preview = preview with { SizeBytes = real.Size, TriangleCount = real.Triangles };
+        return preview;
     }
 
     private static async Task<LithophanePreview> PreviewOfAsync(Image<La16> map, LithophaneSettings s, CancellationToken ct)
@@ -381,11 +455,76 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
         }
     }
 
+    // Records a strip only onto the map it was drawn from, for an unfinished
+    // project of the strip's engine; 0 when a reset or publication came first.
+    internal static Task<int> InsertStripAsync(AppDbContext db, LithophaneStrip strip, string mapKey, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO lithophane_strips ("ProjectId", "FirstRow", "EndRow", "StorageKey", "EngineVersion")
+            SELECT {strip.ProjectId}, {strip.FirstRow}, {strip.EndRow}, {strip.StorageKey}, {strip.EngineVersion}
+            WHERE EXISTS (SELECT 1 FROM lithophane_projects
+                WHERE "Id" = {strip.ProjectId} AND "PixelMapStorageKey" = {mapKey}
+                  AND "EngineVersion" = {strip.EngineVersion} AND "ArtifactStorageKey" IS NULL)
+            ON CONFLICT ("ProjectId", "FirstRow") DO NOTHING
+            """, ct);
+
+    // True when every durable checkpoint of the project belongs to this engine.
+    private async Task<bool> CheckpointsCurrentAsync(Guid projectId, CancellationToken ct)
+    {
+        var p = await db.LithophaneProjects.AsNoTracking().Where(x => x.Id == projectId)
+            .Select(x => new { x.EngineVersion, x.PixelMapStorageKey, x.PixelMapEngineVersion }).SingleAsync(ct);
+        if (p.EngineVersion != LithophaneEngine.Current) return false;
+        if (p.PixelMapStorageKey is not null && !LithophaneEngine.MapReusable(p.PixelMapEngineVersion)) return false;
+        return !await db.LithophaneStrips.AnyAsync(x => x.ProjectId == projectId
+            && x.EngineVersion != LithophaneEngine.Current, ct);
+    }
+
+    // Moves an unfinished project to this engine in one transaction, under the
+    // same row lock delete uses: every strip goes (strips of two engines are
+    // never joined), the pixel map goes only if this engine would draw it
+    // differently. A published STL is never touched. Bytes no longer owned are
+    // removed after the commit, or left to storage reconciliation.
+    internal async Task ResetCheckpointsAsync(Guid projectId, CancellationToken ct)
+    {
+        var keys = new List<string>();
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            keys.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            if (db.Database.IsNpgsql())
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    SELECT 1 FROM lithophane_projects WHERE "Id" = {projectId} FOR UPDATE
+                    """, ct);
+            var p = await db.LithophaneProjects.AsNoTracking().SingleOrDefaultAsync(x => x.Id == projectId, ct);
+            if (p is null || p.ArtifactStorageKey is not null) { await tx.CommitAsync(ct); return; }
+            keys.AddRange(await db.LithophaneStrips.Where(x => x.ProjectId == projectId).Select(x => x.StorageKey).ToListAsync(ct));
+            await db.LithophaneStrips.Where(x => x.ProjectId == projectId).ExecuteDeleteAsync(ct);
+            var keepMap = p.PixelMapStorageKey is not null && LithophaneEngine.MapReusable(p.PixelMapEngineVersion);
+            if (p.PixelMapStorageKey is { } map && !keepMap) keys.Add(map);
+            var unfinished = db.LithophaneProjects.Where(x => x.Id == projectId && x.ArtifactStorageKey == null);
+            if (keepMap)
+                await unfinished.ExecuteUpdateAsync(x => x.SetProperty(v => v.EngineVersion, LithophaneEngine.Current), ct);
+            else
+                await unfinished.ExecuteUpdateAsync(x => x.SetProperty(v => v.EngineVersion, LithophaneEngine.Current)
+                    .SetProperty(v => v.PixelMapStorageKey, (string?)null), ct);
+            await tx.CommitAsync(ct);
+        });
+        foreach (var key in keys.Distinct())
+        {
+            try { await LithophaneArtifacts.DeleteUnownedAsync(db, artifacts, key, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning("Lithophane checkpoint cleanup deferred ({ExceptionType}).", ex.GetType().Name);
+            }
+        }
+    }
+
     public async Task RunSliceAsync(Guid projectId, JobContext context, CancellationToken ct)
     {
         var p = await db.LithophaneProjects.SingleOrDefaultAsync(x => x.Id == projectId, ct);
         if (p is null) return;
-        if (p.EngineVersion != 1) throw new LithophaneException("unsupported_version");
+        // A project of a newer engine than this binary (a rollback) is never
+        // drawn with older code.
+        if (p.EngineVersion > LithophaneEngine.Current) throw new LithophaneException("unsupported_version");
         var effective = await permissions.GetCurrentAsync(p.OwnerUserId, ct);
         if (!effective.Has(Permissions.LaboratoryAccess) || !effective.Has(Permissions.LaboratoryLithophanes))
         {
@@ -401,6 +540,16 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
         var s = Settings(p); Validate(s);
         var grid = new LithophaneGrid(s);
         var units = 0;
+        // Checkpoints drawn by another engine (an upgrade mid-job, or a strip
+        // an older worker wrote during the upgrade) are discarded before any
+        // new one is drawn; a still valid map is kept.
+        if (!await CheckpointsCurrentAsync(p.Id, ct))
+        {
+            await ResetCheckpointsAsync(p.Id, ct);
+            await db.Entry(p).ReloadAsync(ct);
+            if (p.ArtifactStorageKey is not null) return;
+            units++;
+        }
         if (p.PixelMapStorageKey is null)
         {
             Image<La16> map;
@@ -421,8 +570,10 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
                     // A reclaimed lease can overlap a slow old worker. The
                     // first committed map wins; all strips must use that map,
                     // including when the source FileItem changed meanwhile.
-                    await db.LithophaneProjects.Where(x => x.Id == p.Id && x.PixelMapStorageKey == null)
-                        .ExecuteUpdateAsync(x => x.SetProperty(v => v.PixelMapStorageKey, stored.StorageKey), token);
+                    await db.LithophaneProjects.Where(x => x.Id == p.Id && x.PixelMapStorageKey == null
+                            && x.EngineVersion == LithophaneEngine.Current)
+                        .ExecuteUpdateAsync(x => x.SetProperty(v => v.PixelMapStorageKey, stored.StorageKey)
+                            .SetProperty(v => v.PixelMapEngineVersion, LithophaneEngine.Current), token);
                 }, ct);
                 await db.Entry(p).ReloadAsync(ct);
                 if (p.PixelMapStorageKey is null) throw new LithophaneException("source_unavailable", 404);
@@ -430,17 +581,19 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
             units++;
         }
 
+        var mapKey = p.PixelMapStorageKey!;
         var strips = await db.LithophaneStrips.AsNoTracking().Where(x => x.ProjectId == p.Id)
             .OrderBy(x => x.FirstRow).ToListAsync(ct);
         var next = 0;
         foreach (var strip in strips)
         {
-            if (strip.FirstRow != next) throw new LithophaneException("invalid_checkpoint");
+            if (strip.FirstRow != next || strip.EngineVersion != LithophaneEngine.Current)
+                throw new LithophaneException("invalid_checkpoint");
             next = strip.EndRow;
         }
         if (context.ShouldYield(units)) { Yield(next); return; }
 
-        await using (var stream = await artifacts.OpenReadAsync(p.PixelMapStorageKey!, ct))
+        await using (var stream = await artifacts.OpenReadAsync(mapKey, ct))
         using (var map = await Image.LoadAsync<La16>(stream, ct))
         {
             while (next < grid.Rows)
@@ -452,23 +605,41 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
                 await using var records = new MemoryStream();
                 LithophaneMesh.WriteStrip(records, s, map, next, end, ct); records.Position = 0;
                 await using var staged = await artifacts.StageAsync(records, ct);
-                var strip = new LithophaneStrip { ProjectId = p.Id, FirstRow = next, EndRow = end };
+                var strip = new LithophaneStrip
+                {
+                    ProjectId = p.Id, FirstRow = next, EndRow = end, EngineVersion = LithophaneEngine.Current,
+                };
+                var reset = false;
                 await StoragePublish.PublishOwnedAsync(db, artifacts, staged, async (stored, token) =>
                 {
                     strip.StorageKey = stored.StorageKey;
                     // Lease recovery can briefly overlap the previous worker.
                     // Both calculate identical immutable bytes; only one row
                     // may own a given strip, with no failed INSERT transaction.
-                    var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO lithophane_strips ("ProjectId", "FirstRow", "EndRow", "StorageKey")
-                        VALUES ({strip.ProjectId}, {strip.FirstRow}, {strip.EndRow}, {strip.StorageKey})
-                        ON CONFLICT ("ProjectId", "FirstRow") DO NOTHING
-                        """, token);
-                    if (inserted == 0 && !await db.LithophaneStrips.AsNoTracking().AnyAsync(x =>
+                    // Only onto the map this strip was drawn from, of this
+                    // engine: a reset in between makes the insert a no-op.
+                    var inserted = await InsertStripAsync(db, strip, mapKey, token);
+                    if (inserted > 0) return;
+                    if (await db.LithophaneStrips.AsNoTracking().AnyAsync(x =>
                             x.ProjectId == strip.ProjectId && x.FirstRow == strip.FirstRow
-                            && x.EndRow == strip.EndRow && x.StorageKey == strip.StorageKey, token))
-                        throw new LithophaneException("invalid_checkpoint");
+                            && x.EndRow == strip.EndRow && x.StorageKey == strip.StorageKey
+                            && x.EngineVersion == strip.EngineVersion, token)) return;
+                    if (!await db.LithophaneProjects.AsNoTracking().AnyAsync(x => x.Id == strip.ProjectId
+                            && x.PixelMapStorageKey == mapKey && x.EngineVersion == LithophaneEngine.Current
+                            && x.ArtifactStorageKey == null, token))
+                    {
+                        reset = true; return;
+                    }
+                    throw new LithophaneException("invalid_checkpoint");
                 }, ct);
+                if (reset)
+                {
+                    // The checkpoints were reset under this worker: start again
+                    // from what is durable in the next slice.
+                    context.RequestContinuation(JobYieldReasons.SliceBudget,
+                        JsonSerializer.Serialize(new { Version = 1, NextRow = 0 }));
+                    return;
+                }
                 strips.Add(strip); next = end; units++;
                 await context.ReportProgressAsync(next, grid.Rows, "geometry", ct);
             }
@@ -491,11 +662,32 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
         assembled.Position = 0;
         await using var finalStage = await artifacts.StageAsync(assembled, ct);
         if (await CancellationRequestedAsync(context.JobId, ct)) throw new OperationCanceledException(ct);
+        var published = false;
         await StoragePublish.PublishOwnedAsync(db, artifacts, finalStage, async (stored, token) =>
         {
-            p.ArtifactStorageKey = stored.StorageKey;
-            await db.SaveChangesAsync(token);
+            // Published only if every strip it joined is still this engine's
+            // and the map they were drawn from: never strips of two engines.
+            var keys = strips.Select(x => x.StorageKey).ToList();
+            var current = await db.LithophaneStrips.AsNoTracking().Where(x => x.ProjectId == p.Id).ToListAsync(token);
+            if (current.Count != strips.Count
+                || current.Any(x => x.EngineVersion != LithophaneEngine.Current || !keys.Contains(x.StorageKey)))
+                return;
+            published = await db.LithophaneProjects.Where(x => x.Id == p.Id && x.ArtifactStorageKey == null
+                    && x.PixelMapStorageKey == mapKey && x.EngineVersion == LithophaneEngine.Current)
+                .ExecuteUpdateAsync(x => x.SetProperty(v => v.ArtifactStorageKey, stored.StorageKey)
+                    .SetProperty(v => v.ArtifactSizeBytes, grid.StlBytes)
+                    .SetProperty(v => v.ArtifactTriangleCount, grid.TriangleCount), token) > 0;
         }, ct);
+        if (!published)
+        {
+            await db.Entry(p).ReloadAsync(ct);
+            if (p.ArtifactStorageKey is null)
+            {
+                context.RequestContinuation(JobYieldReasons.SliceBudget,
+                    JsonSerializer.Serialize(new { Version = 1, NextRow = 0 }));
+                return;
+            }
+        }
         await ReleaseStripsAsync(p.Id, ct);
 
         void Yield(int row)

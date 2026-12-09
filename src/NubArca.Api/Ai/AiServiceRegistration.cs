@@ -66,6 +66,7 @@ public static class AiServiceRegistration
         services.AddSingleton<ISubjectMaskModel, OnnxSubjectMaskModel>();
         services.AddSingleton<ISubjectPointModel, OnnxSubjectPointModel>();
         services.AddSingleton<SubjectCutoutGate>();
+        services.AddSingleton<SubjectCutoutCache>();
         services.AddScoped<SubjectCutoutService>();
         services.AddScoped<ISubjectMaskSource>(sp => sp.GetRequiredService<SubjectCutoutService>());
         services.AddSingleton<IAiBackend>(sp => sp.GetRequiredService<OnnxFaceBackend>());

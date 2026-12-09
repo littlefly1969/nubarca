@@ -1,4 +1,4 @@
-import { useEffect, useState, type InputHTMLAttributes } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes } from 'react';
 import { useI18n } from '../i18n';
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange' | 'min' | 'max' | 'step'> & {
@@ -16,6 +16,9 @@ export function parseDecimal(text: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** Bubbles from a DecimalInput whenever its own validity changes. */
+export const DECIMAL_VALIDITY_EVENT = 'nubarca-decimal-validity';
+
 /**
  * A millimetre field that accepts both the comma and the dot. A native
  * number input reports an empty value while "20," is being typed (and in
@@ -24,7 +27,8 @@ export function parseDecimal(text: string): number | null {
  * passed on.
  */
 export function DecimalInput({ value, onChange, min, max, onBlur, ...rest }: Props) {
-  const { formatNumber } = useI18n();
+  const { t, formatNumber } = useI18n();
+  const ref = useRef<HTMLInputElement>(null);
   const show = (v: number | null | undefined) =>
     v == null || !Number.isFinite(v) ? '' : formatNumber(v, { useGrouping: false, maximumFractionDigits: 3 });
   const [draft, setDraft] = useState(() => show(value));
@@ -34,7 +38,18 @@ export function DecimalInput({ value, onChange, min, max, onBlur, ...rest }: Pro
   }, [value]);
   const parsed = parseDecimal(draft);
   const invalid = parsed === null || (min != null && parsed < min) || (max != null && parsed > max);
-  return <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={draft}
+  // What is typed is what counts. An empty, unfinished ("-", ",") or
+  // non-numeric field, or one out of range, is a constraint failure the form
+  // sees (checkValidity, native submit), never the last good number silently
+  // standing in for it.
+  const message = invalid ? t('lithophane.numberInvalid') : '';
+  useLayoutEffect(() => {
+    const input = ref.current;
+    if (!input) return;
+    input.setCustomValidity(message);
+    input.dispatchEvent(new Event(DECIMAL_VALIDITY_EVENT, { bubbles: true }));
+  }, [message]);
+  return <input {...rest} ref={ref} type="text" inputMode="decimal" autoComplete="off" value={draft}
     aria-invalid={invalid || undefined}
     onChange={(e) => {
       setDraft(e.target.value);

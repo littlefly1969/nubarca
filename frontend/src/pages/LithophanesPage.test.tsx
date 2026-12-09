@@ -173,6 +173,51 @@ describe('Laboratory lithophanes', () => {
     expect(request).toMatchObject({ fileItemId: null, settings: { text: 'Auguri', textFont: 'hand' } });
   });
 
+  it('blocks preview and STL while any millimetre field is not a valid number, and sends exactly the corrected value', async () => {
+    const mock = installFetchMock({
+      'GET /api/lithophanes/queue': () => jsonResponse(queue),
+      'GET /api/lithophanes': () => jsonResponse({ items: [], nextCursor: null }),
+      'POST /api/lithophanes/preview': () => jsonResponse(preview),
+      'POST /api/lithophanes': () => jsonResponse(project, 201),
+    });
+    mount(); await choose();
+    const diameter = screen.getByLabelText('Diametro esterno (mm)') as HTMLInputElement;
+    const generate = screen.getByRole('button', { name: 'Genera STL' });
+    const previewButton = screen.getByRole('button', { name: 'Aggiorna anteprima' });
+    for (const text of ['abc', '', '-', ',', '9000', '1']) {
+      fireEvent.change(diameter, { target: { value: text } });
+      expect(diameter.value).toBe(text);
+      expect(diameter).toHaveAttribute('aria-invalid', 'true');
+      await waitFor(() => expect(generate).toBeDisabled());
+      expect(previewButton).toBeDisabled();
+      // Not a number: this field's own message. A number out of range also
+      // fails the sphere's own limits, which say so.
+      expect(screen.getByRole('alert')).toHaveTextContent(/numero valido|Controlla i valori/);
+      // Enter in a field submits the form natively: still nothing is sent,
+      // neither the typed text nor the last good number.
+      fireEvent.submit(generate.closest('form')!);
+    }
+    // A field in the advanced settings counts just the same.
+    fireEvent.change(diameter, { target: { value: '85,5' } });
+    const step = screen.getByLabelText('Passo della superficie (mm)') as HTMLInputElement;
+    fireEvent.change(step, { target: { value: '0,' } });
+    fireEvent.change(step, { target: { value: 'x' } });
+    await waitFor(() => expect(generate).toBeDisabled());
+    fireEvent.submit(generate.closest('form')!);
+    expect(mock.calls.some((c) => c.method === 'POST')).toBe(false);
+    fireEvent.change(step, { target: { value: '0,45' } });
+    await waitFor(() => expect(generate).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(previewButton);
+    await screen.findByRole('img', { name: 'Sfera di prova' });
+    fireEvent.click(generate);
+    await screen.findByText(/In coda/, { selector: '.lithophane-latest' });
+    for (const url of ['/api/lithophanes/preview', '/api/lithophanes']) {
+      const sent = JSON.parse(mock.calls.find((c) => c.url === url && c.method === 'POST')!.body!).settings;
+      expect(sent).toMatchObject({ diameterMm: 85.5, resolutionMm: 0.45 });
+    }
+  });
+
   it('explains a too-detailed large sphere and applies the suggested surface step', async () => {
     installFetchMock({
       'GET /api/lithophanes/queue': () => jsonResponse(queue),
@@ -270,6 +315,21 @@ describe('Laboratory lithophanes', () => {
     mount();
     openHistory(); fireEvent.click(await screen.findByText('Famiglia.png', { selector: '.lithophane-project strong' }));
     expect(await screen.findByRole('link', { name: 'Scarica calotta STL' })).toHaveAttribute('href', '/api/lithophanes/project-1/cap');
+  });
+
+  it('marks a project of an earlier engine and its indicative preview', async () => {
+    const legacy = { ...project, status: 'ready', downloadReady: true, engineVersion: 1, currentEngine: false, sizeBytes: 2_500_084 };
+    installFetchMock({
+      'GET /api/lithophanes/queue': () => jsonResponse([]),
+      'GET /api/lithophanes': () => jsonResponse({ items: [legacy], nextCursor: null }),
+      'GET /api/lithophanes/project-1/preview': () => jsonResponse({ ...preview, engineVersion: 1, approximate: true }),
+    });
+    mount();
+    openHistory(); fireEvent.click(await screen.findByText('Famiglia.png', { selector: '.lithophane-project strong' }));
+    expect(await screen.findByText(/versione precedente del motore/)).toBeInTheDocument();
+    expect(screen.getByText(/2,5 MB/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Vedi anteprima' }));
+    expect(await screen.findByRole('note')).toHaveTextContent('Anteprima indicativa');
   });
 
   it('keeps a saved legacy preview and lets its next generation opt into the internal joint', async () => {

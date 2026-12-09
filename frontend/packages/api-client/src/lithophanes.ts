@@ -65,6 +65,10 @@ export interface LithophaneSummary {
   sizeBytes: number;
   createdAt: string;
   downloadReady: boolean;
+  // The engine that draws (or drew) this project. A project from an earlier
+  // engine keeps its STL; its numbers are the STL's own.
+  engineVersion?: number;
+  currentEngine?: boolean;
 }
 export interface LithophanePage { items: LithophaneSummary[]; nextCursor: string | null }
 export interface LithophanePreview {
@@ -91,6 +95,10 @@ export interface LithophanePreview {
   fitRadiusRatio?: number;
   baseFitLengthRatio?: number;
   baseFitRadiusRatio?: number;
+  engineVersion?: number;
+  // True when the sphere around the saved map is drawn by today's engine for
+  // a project made by an earlier one: an indication, not the STL itself.
+  approximate?: boolean;
 }
 
 const base = '/api/lithophanes';

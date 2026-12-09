@@ -14,7 +14,7 @@ public static class LithophaneMesh
     {
         Span<byte> header = stackalloc byte[80];
         header.Clear();
-        Encoding.ASCII.GetBytes("NubArca spherical lithophane v1; millimetres", header);
+        Encoding.ASCII.GetBytes(LithophaneEngine.StlHeader, header);
         destination.Write(header);
         using var writer = new BinaryWriter(destination, Encoding.UTF8, leaveOpen: true);
         writer.Write((uint)grid.TriangleCount);

@@ -11,7 +11,7 @@ public sealed record LithophaneQueueResult(IReadOnlyList<Guid> Added, IReadOnlyL
 public sealed record LithophaneJobPayload(Guid ProjectId);
 public sealed record LithophaneSummary(Guid Id, string Name, Guid? FileItemId, LithophaneSettings Settings,
     string Status, int CompletedRows, int TotalRows, int TriangleCount, long SizeBytes,
-    DateTime CreatedAt, bool DownloadReady);
+    DateTime CreatedAt, bool DownloadReady, int EngineVersion = LithophaneEngine.Current, bool CurrentEngine = true);
 public sealed record LithophanePage(IReadOnlyList<LithophaneSummary> Items, Guid? NextCursor);
 public sealed record LithophanePreview(string ImageBase64, int Columns, int Rows, int TopRows,
     double BottomAngle, int TriangleCount, long SizeBytes, double? MinimumZoom = null,
@@ -19,7 +19,8 @@ public sealed record LithophanePreview(string ImageBase64, int Columns, int Rows
     bool Hanging = false, bool ExternalRelief = false, double InnerRadiusRatio = 0,
     double MinWallRatio = 0, double MaxWallRatio = 0, double CrownRadiusRatio = 0,
     double CapTransmission = 1, double FitDepthRatio = 0, double FitRadiusRatio = 0,
-    double BaseFitLengthRatio = 0, double BaseFitRadiusRatio = 0);
+    double BaseFitLengthRatio = 0, double BaseFitRadiusRatio = 0,
+    int EngineVersion = LithophaneEngine.Current, bool Approximate = false);
 public sealed class LithophaneException(string code, int statusCode = 400) : Exception(code)
 {
     public string Code { get; } = code;

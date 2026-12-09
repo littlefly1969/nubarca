@@ -4,6 +4,13 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.26 — 2026-12-09
+
+- Lithophane engine versions: projects, pixel maps and checkpoint strips now record the engine that drew them. A generation resumed across an update discards checkpoints of another engine (keeping the map only when provably identical) instead of joining strips of two engines; finished STLs are never touched. History and saved previews show the STL's real size and triangle count, and an older project's preview says it is indicative. New STLs name their engine in the header, and a pinned fingerprint test forces a new engine number for any future geometry change.
+- Lithophane millimetre fields: an empty, unfinished, non-numeric or out-of-range value now blocks the preview and the STL (Enter included) and says so, instead of silently sending the previous number.
+- TV speech bubbles: transparency now applies to the fill only. At 100 % the outline, the tail and the cloud's puffs stay fully visible, as on the web and in prints, and the TV draws exactly the same rectangle, tail and cloud geometry.
+- Laboratory Cutout: rendering the bubble, copying, downloading and saving reuse the cutout already shown instead of running the AI again, so what is saved is exactly what was seen. The result is kept briefly in server memory, per owner and photo version, and every reuse re-checks the photo is still yours. The Cutout and Lithophane waiting lists no longer count trashed or hidden photos towards their 200-photo limit; restored photos return to their place.
+
 ## 0.4.25 — 2026-12-08
 
 - Backend full verification is green again: two PostgreSQL migration tests read documents through today's corpus code on a database stopped at an August migration, before the October `SourceKind` column existed. They now prove the August backfill on the historical schema, carry the same seeded library on to the latest migration (the real upgrade path, which works) and only then read it with today's code.

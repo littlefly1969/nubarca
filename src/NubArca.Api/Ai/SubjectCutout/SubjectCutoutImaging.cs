@@ -9,6 +9,10 @@ namespace NubArca.Api.Ai.SubjectCutout;
 // alpha channel of a cutout trimmed to the subject.
 public static class SubjectCutoutImaging
 {
+    // Raise with any change to how a mask or a cutout is drawn: cached
+    // cutouts (SubjectCutoutCache) of another version are never served.
+    public const int Version = 1;
+
     // ImageNet statistics: what BiRefNet was trained with.
     private static readonly float[] Mean = [0.485f, 0.456f, 0.406f];
     private static readonly float[] Std = [0.229f, 0.224f, 0.225f];

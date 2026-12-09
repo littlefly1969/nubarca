@@ -53,16 +53,20 @@ is built is described by `ARCHITECTURE.md`.
   (`below`, `overlay`, `bubble`; normalized x/y and width/height, left/right tail;
   bubble `shape` `rect`/`cloud` and fill `opacity` 0–1, absent = opaque rectangle).
   Cloud geometry lives once in `cloudOutline` (contracts) and is mirrored by the
-  server renderer; the TV approximates it with grouped round puffs.
+  server renderer and the TV (same polygons, drawn from Views).
   Editors share numeric controls and drag/arrow-key positioning. Guestbook stores
   the composition separately from the immutable photograph; web and native TV
   render it. Missing layout preserves existing designs. Owner print fingerprints
   include overlay geometry; calibration still applies after text rendering.
+- Lithophane engines: projects, maps and strips carry the engine that drew them (legacy = 1, current = 2); checkpoints of two engines are never joined, published STLs keep their bytes and report their own size and triangles, and a pinned fingerprint test forces a new engine number for any geometry change. See [lithophanes.md](lithophanes.md#engine-versions).
+- Millimetre fields (`DecimalInput`) set native custom validity from what is typed; the Lithophanes page blocks preview and STL (including Enter) while any field is empty, unfinished, non-numeric or out of range.
+- Speech bubbles: the rectangle-with-tail outline is `rectBubbleOutline` in contracts, used by web, mirrored by the print renderer and the TV. The TV draws the same polygons from plain Views (translucent fill spans, opaque outline segments), so fill opacity never affects outline or words.
+- Laboratory Cutout: one inference per shown cutout; `SubjectCutoutCache` (process memory, 64 MB, 10 min, keyed by owner, photo, blob, point and model) serves render, copy, download and save after re-checking the photo is the caller's own eligible photo. The Cutout and Lithophane waiting lists count only eligible photos towards their 200 limit; hidden references keep their place for a restore.
 - Lithophane words: new editor drafts start at explicit latitude/longitude 0°,
   independently of the photo footprint, with ±60° vertical and ±180° horizontal
   controls. Absent coordinates retain saved photo-relative text positions.
 
-- Release: `0.4.25` (server and web)
+- Release: `0.4.26` (server and web)
 - CI: pull requests that touch `tv/`, `packages/contracts/` or the CI workflow compile the real Fire TV bundle (`tv` `npm run bundle:check`, unsigned, never published); `tv/scripts/metroBoundary.mjs` refuses runtime imports from outside `tv/`.
 - NubArca TV: `1.0.11`, `versionCode` 13, OTA runtime `nubarca-tv-native-12`
 - Backend: ASP.NET Core / .NET 10, EF Core, PostgreSQL 17

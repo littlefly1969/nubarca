@@ -105,6 +105,7 @@ public sealed class SubjectCutoutService : ISubjectMaskSource
     private readonly ISubjectMaskModel _model;
     private readonly ISubjectPointModel _pointModel;
     private readonly SubjectCutoutGate _gate;
+    private readonly SubjectCutoutCache _cache;
     private readonly IOptions<AiOptions> _options;
     private readonly ILogger<SubjectCutoutService> _logger;
 
@@ -115,6 +116,7 @@ public sealed class SubjectCutoutService : ISubjectMaskSource
         ISubjectMaskModel model,
         ISubjectPointModel pointModel,
         SubjectCutoutGate gate,
+        SubjectCutoutCache cache,
         IOptions<AiOptions> options,
         ILogger<SubjectCutoutService> logger)
     {
@@ -124,6 +126,7 @@ public sealed class SubjectCutoutService : ISubjectMaskSource
         _model = model;
         _pointModel = pointModel;
         _gate = gate;
+        _cache = cache;
         _options = options;
         _logger = logger;
     }
@@ -134,7 +137,44 @@ public sealed class SubjectCutoutService : ISubjectMaskSource
     public bool IsPointSelectionAvailable() => IsAvailable() && _pointModel.UnavailableReason() is null;
 
     // The whole subject, or — with `point` — only the subject the owner touched.
+    //
+    // One inference serves every later request for the same composition: the
+    // result is kept briefly in memory (SubjectCutoutCache) and reused only
+    // after the photo is checked again to be the caller's own, still eligible,
+    // with the same bytes. So render, copy, download and save all use exactly
+    // the cutout that was shown.
     public async Task<SubjectCutoutResult> CreateAsync(
+        Guid fileItemId, Guid ownerUserId, SubjectPoint? point, CancellationToken cancellationToken)
+    {
+        var reason = _model.UnavailableReason() ?? (point is null ? null : _pointModel.UnavailableReason());
+        if (reason is not null) return SubjectCutoutResult.Unavailable;
+        // The same owner-scoped, trash- and vault-aware lookup the preview uses.
+        var blob = await _db.FileItems.AsNoTracking()
+            .Where(f => f.Id == fileItemId && f.OwnerUserId == ownerUserId && f.DeletedAt == null)
+            .Select(f => (Guid?)f.BlobObjectId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (blob is null)
+        {
+            _cache.Forget(ownerUserId, fileItemId);
+            return SubjectCutoutResult.NotFound;
+        }
+        var key = new SubjectCutoutCacheKey(ownerUserId, fileItemId, blob.Value, point?.X, point?.Y, ModelIdentity(point));
+        if (_cache.Get(key) is { } cached) return new SubjectCutoutResult(SubjectCutoutStatus.Ok, cached);
+        var result = await InferAsync(fileItemId, ownerUserId, point, cancellationToken);
+        if (result.Status == SubjectCutoutStatus.Ok) _cache.Set(key, result.Image!);
+        return result;
+    }
+
+    // Everything in the configuration that changes the pixels of a cutout.
+    private string ModelIdentity(SubjectPoint? point)
+    {
+        var o = _options.Value.SubjectCutout;
+        return point is null
+            ? $"{SubjectCutoutImaging.Version}|{o.ModelFile}|{o.InputSize}"
+            : $"{SubjectCutoutImaging.Version}|{o.ModelFile}|{o.InputSize}|{o.PointSelection.EncoderFile}|{o.PointSelection.DecoderFile}";
+    }
+
+    private async Task<SubjectCutoutResult> InferAsync(
         Guid fileItemId, Guid ownerUserId, SubjectPoint? point, CancellationToken cancellationToken)
     {
         using var lifted = await LiftAsync(fileItemId, ownerUserId, point, cancellationToken);

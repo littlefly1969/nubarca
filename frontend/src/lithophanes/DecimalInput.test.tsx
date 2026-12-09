@@ -34,4 +34,19 @@ describe('decimal millimetre field', () => {
     expect(seen).not.toContain(0);
     expect(seen.at(-1)).toBe(19.7);
   });
+  it('reports what is typed to the form, so an invalid field can never submit the last good number', () => {
+    const seen: number[] = [];
+    render(<I18nProvider><form><Field seen={seen} /></form></I18nProvider>);
+    const input = screen.getByLabelText('Foro') as HTMLInputElement;
+    const form = input.form!;
+    for (const text of ['abc', '', '-', ',', '3', '60']) {
+      fireEvent.change(input, { target: { value: text } });
+      expect(input.validity.valid).toBe(false);
+      expect(form.checkValidity()).toBe(false);
+    }
+    fireEvent.change(input, { target: { value: '20,5' } });
+    expect(input.validity.valid).toBe(true);
+    expect(form.checkValidity()).toBe(true);
+    expect(seen.at(-1)).toBe(20.5);
+  });
 });
