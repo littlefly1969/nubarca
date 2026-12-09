@@ -482,6 +482,63 @@ jobs:
       - name: Run OTA release-tooling tests
         run: npm run test:ota
 
+  # The real Android/Fire TV bundle (Metro + Hermes), the step that failed the
+  # 0.4.22 and 0.4.23 releases while every PR check above was green: Metro
+  # bundles only tv/, and a value import from packages/contracts compiles
+  # under tsc and node --test but not under Metro. No signing material, no
+  # production origin and no OTA publication here: tv/scripts/bundleCheck.mjs
+  # strips them and only compiles.
+  tv_bundle:
+    name: TV Android bundle (Expo export)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Pull requests compile when the TV app, the shared contracts it mirrors,
+      # its dependencies/bundling configuration or this workflow change. Pushes
+      # to main and manual runs always compile.
+      - name: Decide whether the TV bundle is affected
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+            echo "affected=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE_SHA" HEAD)"
+          printf '%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -qE '^(tv/|packages/contracts/|\.github/workflows/ci\.yml$)'; then
+            echo "affected=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "affected=false" >> "$GITHUB_OUTPUT"
+            echo "No TV, contract or bundling change: the bundle compile is not needed."
+          fi
+
+      - name: Set up Node.js
+        if: steps.scope.outputs.affected == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tv/package-lock.json
+
+      - name: Install dependencies
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: tv
+        run: npm ci
+
+      - name: Compile the Android bundle
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: tv
+        run: npm run bundle:check
+
   contracts:
     name: Shared contracts
     runs-on: ubuntu-24.04

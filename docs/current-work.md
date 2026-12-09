@@ -66,7 +66,8 @@ is built is described by `ARCHITECTURE.md`.
   independently of the photo footprint, with ±60° vertical and ±180° horizontal
   controls. Absent coordinates retain saved photo-relative text positions.
 
-- Release: `0.4.17` (server and web)
+- Release: `0.4.26` (server and web)
+- CI: pull requests that touch `tv/`, `packages/contracts/` or the CI workflow compile the real Fire TV bundle (`tv` `npm run bundle:check`, unsigned, never published); `tv/scripts/metroBoundary.mjs` refuses runtime imports from outside `tv/`.
 - NubArca TV: `1.0.11`, `versionCode` 13, OTA runtime `nubarca-tv-native-12`
 - Backend: ASP.NET Core / .NET 10, EF Core, PostgreSQL 17
 - Frontend: React, TypeScript, Vite
