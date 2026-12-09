@@ -4,6 +4,11 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.25 — 2026-12-08
+
+- Backend full verification is green again: two PostgreSQL migration tests read documents through today's corpus code on a database stopped at an August migration, before the October `SourceKind` column existed. They now prove the August backfill on the historical schema, carry the same seeded library on to the latest migration (the real upgrade path, which works) and only then read it with today's code.
+- Pull-request CI compiles the real Fire TV bundle (Metro + Hermes) whenever the TV app, the shared contracts or the TV bundling inputs change, so a break like the 0.4.22/0.4.23 OTA failure now fails the pull request instead of the release. It uses no signing material and publishes nothing. The check that refuses runtime imports from outside `tv/` now reads the syntax tree, so multi-line imports, re-exports, `export *`, dynamic `import()` and `require()` are caught too.
+
 ## 0.4.24 — 2026-12-08
 
 - TV OTA bundle builds again: the TV's speech bubble imported its cloud geometry from the shared contracts package, which the TV bundler cannot reach, so the 0.4.22 and 0.4.23 OTA bundles failed. The TV now keeps its own copy, checked against the contract by a test, and a test refuses any non-type import from outside `tv/`.

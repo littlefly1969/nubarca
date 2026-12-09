@@ -152,6 +152,14 @@ public sealed class CurrentDerivationMigrationTests : IAsyncLifetime
         await SeedSliceThreeLibraryAsync();
 
         await MigrateAsync(MigrationUnderTest);
+        Assert.True(await IsCurrentAsync(_fileD));
+
+        // The corpus source is today's code and reads today's model (it now
+        // selects columns such as `SourceKind`, added by later migrations), so
+        // the functional check runs on a database carried the rest of the way
+        // to head. That is also the real upgrade: an installation that held
+        // these documents before this migration crosses every later one too.
+        await MigrateAsync(null);
 
         // THE ASSERTION THE SCAFFOLDED MIGRATION FAILED, and it failed it for
         // every document in the installation. Read through the real corpus
@@ -173,6 +181,12 @@ public sealed class CurrentDerivationMigrationTests : IAsyncLifetime
         await MigrateAsync(SliceThreeSchema);
         await SeedSliceThreeLibraryAsync();
         await MigrateAsync(MigrationUnderTest);
+        Assert.True(await IsCurrentAsync(_fileD));
+
+        // Today's corpus source and eligibility read today's model: continue
+        // the upgrade to head before exercising them (see above).
+        await MigrateAsync(null);
+        Assert.True(await IsCurrentAsync(_fileD));
 
         // Demote file D's reading and leave every chunk exactly where it is.
         // Cleanup is housekeeping; the flag is the boundary, and it has to hold
