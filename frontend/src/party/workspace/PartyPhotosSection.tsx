@@ -246,9 +246,9 @@ export function PartyPhotosSection({
             )}
           </Panel>
 
-          {/* MEDIA SENT FROM THE INVITATION, before the party: the host's
-              budget per guest. Only the host, and only once the link exists. */}
-          {open && canContributions && api.isOwner && (
+          {/* MEDIA SENT FROM THE INVITATION, before the party: the budget
+              per guest, for whoever configures contributions, once the link exists. */}
+          {open && canContributions && (
             <PartyPreSubmissionPanel albumId={albumId} show="budget" />
           )}
 

@@ -7,6 +7,7 @@ using NubArca.Api.Party;
 using NubArca.Api.Tests.Endpoints;
 using NubArca.Api.Tests.Metadata;
 using NubArca.Api.Tv;
+using static NubArca.Api.Tests.Party.PartyCrewTestKit;
 using static NubArca.Api.Tests.Party.PartyInvitationTestKit;
 
 namespace NubArca.Api.Tests.Party;
@@ -272,6 +273,31 @@ public sealed class PartyPreSubmissionTests : IDisposable
         Assert.Equal(3, settings.GetProperty("maxPerGuest").GetInt32());
         Assert.Equal(PartySlideshowSources.Live, settings.GetProperty("slideshowSource").GetString());
         Assert.Equal(0, settings.GetProperty("pendingCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task The_Delegated_Regia_Chooses_What_The_Slideshow_Plays_But_Not_The_Budget()
+    {
+        var setup = await AnnouncedPartyAsync(maxPerGuest: 2);
+        var (_, directorInvite) = await AddCollaboratorAsync(
+            setup.Owner, setup.PartyId, "Regista", "regista@example.com", PartyCrewRoles.Director);
+        var director = await PairAsync(_factory, directorInvite);
+        var url = $"/api/party-crew/parties/{setup.PartyId}/presubmission-settings";
+
+        var read = await director.GetFromJsonAsync<JsonElement>(url);
+        Assert.Equal(2, read.GetProperty("maxPerGuest").GetInt32());
+
+        // What plays on the screen in the room: the director's (screens.manage).
+        var changed = await JsonAsync(await director.PatchAsJsonAsync(url, new { slideshowSource = "live" }));
+        Assert.Equal("live", changed.GetProperty("slideshowSource").GetString());
+        var hostView = await setup.Owner.GetFromJsonAsync<JsonElement>(
+            $"/api/albums/{setup.AlbumId}/party-presubmission-settings");
+        Assert.Equal("live", hostView.GetProperty("slideshowSource").GetString());
+
+        // How many photographs a guest may send is a contributions setting: not theirs.
+        AssertRefused(await director.PatchAsJsonAsync(url, new { maxPerGuest = 10 }));
+        AssertRefused(await director.PatchAsJsonAsync(url, new { maxPerGuest = 10, slideshowSource = "mixed" }));
+        Assert.Equal(400, (int)(await director.PatchAsJsonAsync(url, new { slideshowSource = "random" })).StatusCode);
     }
 
     [Fact]

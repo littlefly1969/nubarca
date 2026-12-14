@@ -2035,9 +2035,11 @@ export function getPartyPreSubmissionSettings(
 export function setPartyPreSubmissionSettings(
   albumId: string,
   patch: { maxPerGuest?: number; slideshowSource?: PartySlideshowSource },
+  signal?: AbortSignal,
 ): Promise<PartyPreSubmissionSettings> {
   return api<PartyPreSubmissionSettings>(`/api/albums/${albumId}/party-presubmission-settings`, {
     method: 'PATCH',
     json: patch,
+    signal,
   });
 }

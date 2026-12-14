@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ApiError,
-  getPartyPreSubmissionSettings,
   PARTY_PRESUBMISSION_MAX_PER_GUEST,
-  setPartyPreSubmissionSettings,
   type PartyPreSubmissionSettings,
   type PartySlideshowSource,
 } from '@nubarca/api-client';
+import { CREW_CAPABILITIES } from '../crew/crewModel';
+import { usePartyApi } from './partyApi';
 import { useAuth } from '../../auth/useAuth';
 import { useI18n, type MessageKey } from '../../i18n';
 import { Badge, ChoiceCard, ChoiceGroup, Notice, Panel } from './ui';
@@ -20,9 +20,11 @@ import { Badge, ChoiceCard, ChoiceGroup, Notice, Panel } from './ui';
 //     live section, where the regia decides it standing up.
 // Everything sent waits in the ordinary photo queue, with its own panel there.
 //
-// Owner-only: the settings live on the host's own party link, and a
-// collaborator's request is refused by the server, so the panel simply stays
-// away when it cannot be read.
+// The host, and the Party Crew by capability: what the slideshow plays is the
+// screen in the room (`screens.manage`, which the delegated regia holds); the
+// budget is a contributions setting (`contributions.configure`). A panel the
+// surface may not change is not drawn, and one the server will not read stays
+// away too.
 
 const SOURCES: { value: PartySlideshowSource; title: MessageKey; note: MessageKey }[] = [
   { value: 'mixed', title: 'partyPreSubmit.sourceMixed', note: 'partyPreSubmit.sourceMixedNote' },
@@ -33,6 +35,14 @@ const SOURCES: { value: PartySlideshowSource; title: MessageKey; note: MessageKe
 export function PartyPreSubmissionPanel({ albumId, show }: { albumId: string; show: 'budget' | 'slideshow' }) {
   const { t, tn } = useI18n();
   const { invalidateAuth } = useAuth();
+  const api = usePartyApi();
+  // A crew surface builds its api object on every render; the load follows
+  // the album and the right, not the object's identity.
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const allowed = api.can(show === 'budget'
+    ? CREW_CAPABILITIES.contributionsConfigure
+    : CREW_CAPABILITIES.screensManage);
   const [settings, setSettings] = useState<PartyPreSubmissionSettings | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -45,7 +55,8 @@ export function PartyPreSubmissionPanel({ albumId, show }: { albumId: string; sh
 
   useEffect(() => {
     const ctrl = new AbortController();
-    getPartyPreSubmissionSettings(albumId, ctrl.signal)
+    if (!allowed) return () => ctrl.abort();
+    apiRef.current.getPartyPreSubmissionSettings(albumId, ctrl.signal)
       .then(adopt)
       .catch((err) => {
         if ((err as Error).name === 'AbortError') return;
@@ -53,14 +64,14 @@ export function PartyPreSubmissionPanel({ albumId, show }: { albumId: string; sh
         setSettings(null);
       });
     return () => ctrl.abort();
-  }, [albumId, adopt, invalidateAuth]);
+  }, [albumId, adopt, invalidateAuth, allowed]);
 
-  if (!settings) return null;
+  if (!allowed || !settings) return null;
 
   async function save(patch: { maxPerGuest?: number; slideshowSource?: PartySlideshowSource }) {
     setBusy(true); setStatus('idle');
     try {
-      adopt(await setPartyPreSubmissionSettings(albumId, patch));
+      adopt(await api.setPartyPreSubmissionSettings(albumId, patch));
       setStatus('saved');
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) { invalidateAuth(); return; }

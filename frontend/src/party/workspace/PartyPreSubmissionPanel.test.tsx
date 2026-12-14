@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AuthedWrapper, installFetchMock, jsonResponse } from '../../test-utils';
 import { PartyPreSubmissionPanel } from './PartyPreSubmissionPanel';
+import { CREW_CAPABILITIES } from '../crew/crewModel';
+import { crewPartyApi, PartyApiProvider } from './partyApi';
 
 /**
  * The host's side of "media sent before the party": the budget per guest and
@@ -60,5 +62,31 @@ describe('PartyPreSubmissionPanel', () => {
     const { container } = render(<AuthedWrapper><PartyPreSubmissionPanel albumId="a1" show="budget" /></AuthedWrapper>);
     await new Promise((r) => setTimeout(r, 20));
     expect(container.querySelector('[data-testid="party-presubmit-budget"]')).toBeNull();
+  });
+
+  it('lets the delegated regia choose the source on its own route, and hides the budget from it', async () => {
+    const crewUrl = '/api/party-crew/parties/p1/presubmission-settings';
+    const mock = installFetchMock({
+      [`GET ${crewUrl}`]: () => jsonResponse(settings),
+      [`PATCH ${crewUrl}`]: () => jsonResponse({ ...settings, slideshowSource: 'live' }),
+    });
+    const director = crewPartyApi('p1', [CREW_CAPABILITIES.screensManage]);
+    const { container } = render(
+      <AuthedWrapper>
+        <PartyApiProvider api={director}>
+          <PartyPreSubmissionPanel albumId="a1" show="budget" />
+          <PartyPreSubmissionPanel albumId="a1" show="slideshow" />
+        </PartyApiProvider>
+      </AuthedWrapper>,
+    );
+    const card = await screen.findByTestId('party-presubmit-source-live');
+    expect(container.querySelector('[data-testid="party-presubmit-budget"]')).toBeNull();
+    fireEvent.click(card.querySelector('input') ?? card);
+    await waitFor(() => {
+      const patch = mock.calls.find((c) => c.method === 'PATCH');
+      expect(patch?.url).toBe(crewUrl);
+      expect(JSON.parse(patch!.body!)).toEqual({ slideshowSource: 'live' });
+    });
+    expect(mock.calls.some((c) => c.url.includes('/api/albums/'))).toBe(false);
   });
 });

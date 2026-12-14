@@ -142,22 +142,35 @@ public static class PartyPreSubmissionEndpoints
             CancellationToken cancellationToken) =>
         {
             var owner = httpContext.GetCurrentUserId()!.Value;
-            if (body is null) return Results.BadRequest(new { error = "Missing request body." });
-            if (body.MaxPerGuest is int max && !PartyPreSubmissionLimits.IsValidMax(max))
-                return Results.BadRequest(new { error = "maxPerGuest out of range." });
-            if (body.SlideshowSource is not null && !PartySlideshowSources.IsKnown(body.SlideshowSource))
-                return Results.BadRequest(new { error = "slideshowSource must be mixed, presubmitted or live." });
-
-            var settings = await presubmissions.UpdateSettingsAsync(
-                owner, albumId, body.MaxPerGuest, body.SlideshowSource, cancellationToken);
-            if (settings is null) return Results.NotFound();
-            await audit.LogAsync(owner, AuditActions.PartyPreSubmissionSettings, AuditEntityTypes.PartyAlbum, albumId,
-                httpContext.Connection.RemoteIpAddress?.ToString(),
-                new { settings.MaxPerGuest, settings.SlideshowSource }, cancellationToken);
-            return Results.Ok(settings);
+            return await SetSettingsAsync(presubmissions, audit, owner, AuditActor.User(owner), albumId, body,
+                httpContext.Connection.RemoteIpAddress?.ToString(), cancellationToken);
         }).WithName("SetPartyPreSubmissionSettings").RequirePermission(Permissions.PartyAccess);
 
         return app;
+    }
+
+    /// <summary>
+    /// Changes the budget and/or the slideshow source of the owner's party
+    /// album, for the host and for the Party Crew alike: the caller has
+    /// already decided which of the two fields this actor may change.
+    /// </summary>
+    internal static async Task<IResult> SetSettingsAsync(
+        IPartyPreSubmissionService presubmissions, IAuditLogger audit,
+        Guid ownerUserId, AuditActor actor, Guid albumId, PartyPreSubmissionSettingsRequest? body,
+        string? ip, CancellationToken cancellationToken)
+    {
+        if (body is null) return Results.BadRequest(new { error = "Missing request body." });
+        if (body.MaxPerGuest is int max && !PartyPreSubmissionLimits.IsValidMax(max))
+            return Results.BadRequest(new { error = "maxPerGuest out of range." });
+        if (body.SlideshowSource is not null && !PartySlideshowSources.IsKnown(body.SlideshowSource))
+            return Results.BadRequest(new { error = "slideshowSource must be mixed, presubmitted or live." });
+
+        var settings = await presubmissions.UpdateSettingsAsync(
+            ownerUserId, albumId, body.MaxPerGuest, body.SlideshowSource, cancellationToken);
+        if (settings is null) return Results.NotFound();
+        await audit.LogAsync(actor, AuditActions.PartyPreSubmissionSettings, AuditEntityTypes.PartyAlbum, albumId,
+            ip, new { settings.MaxPerGuest, settings.SlideshowSource }, cancellationToken);
+        return Results.Ok(settings);
     }
 
     private static readonly PartyPreSubmissionStatusDto Closed = new(false, 0, 0, 0);
