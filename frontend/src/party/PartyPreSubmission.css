@@ -1,0 +1,73 @@
+/* "Send us your photos" on the invitation: the RSVP card's own shape (it
+   reuses .party-rsvp), with a strip of what the guest picked before sending. */
+
+.party-presubmit-left { margin: 0; font-weight: 600; }
+.party-presubmit-note { margin: 0; font-size: 0.85rem; color: var(--party-hub-muted); }
+
+.party-presubmit-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.party-presubmit-pick {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: var(--party-hub-border);
+}
+
+.party-presubmit-pick img,
+.party-presubmit-pick video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.party-presubmit-drop {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(2 6 16 / 65%);
+  color: #fff;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.party-presubmit-drop:focus-visible { outline: 3px solid var(--party-hub-focus); outline-offset: 2px; }
+
+.party-presubmit-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+
+.party-presubmit-send {
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-strong, #1565ff);
+  color: #fff;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.party-presubmit-send:focus-visible { outline: 3px solid var(--party-hub-focus); outline-offset: 2px; }
+.party-presubmit-send:disabled,
+.party-presubmit-drop:disabled { opacity: 0.6; cursor: default; }
+
+.party-presubmit .party-rsvp-notice {
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.75rem;
+  font-size: 0.9rem;
+}
+.party-presubmit .party-rsvp-notice--ok { background: rgb(21 101 255 / 16%); }
+.party-presubmit .party-rsvp-notice--warn { background: rgb(255 184 0 / 16%); }
+.party-presubmit .party-rsvp-notice--error { background: rgb(255 92 92 / 14%); }

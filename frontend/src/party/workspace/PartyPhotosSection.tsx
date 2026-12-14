@@ -18,6 +18,7 @@ import { CREW_CAPABILITIES } from '../crew/crewModel';
 import { partyDeepLink, usePartyApi } from './partyApi';
 import { Button, Disclosure, LinkRow, Notice, Panel, SectionHead, SwitchRow } from './ui';
 import { QueueBadge } from './PartyLiveSection';
+import { PartyPreSubmissionPanel } from './PartyPreSubmissionPanel';
 import type { Loaded, WorkspaceSection } from './partyWorkspaceModel';
 
 // "FOTO" — the photographs, and who may see or add them.
@@ -244,6 +245,12 @@ export function PartyPhotosSection({
               <Notice tone="error"><p>{t('party.overview.saveFailed')}</p></Notice>
             )}
           </Panel>
+
+          {/* MEDIA SENT FROM THE INVITATION, before the party: the host's
+              budget per guest. Only the host, and only once the link exists. */}
+          {open && canContributions && api.isOwner && (
+            <PartyPreSubmissionPanel albumId={albumId} show="budget" />
+          )}
 
           {/* The book's own queue, beside the greetings' — reachable on
               `party.access` alone, because closing a channel must never lock

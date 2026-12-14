@@ -169,4 +169,31 @@ describe('PartyUploadsPage', () => {
     });
     expect(await screen.findByText('Visibile')).toBeInTheDocument();
   });
+
+  it('lists media sent before the party apart and approves them all at once', async () => {
+    const user = userEvent.setup();
+    const pre = [
+      { ...pending, fileItemId: 'file-7', name: 'pre1.jpg', isPreSubmission: true, invitationLabel: 'Famiglia Rossi' },
+      { ...pending, fileItemId: 'file-8', name: 'pre2.jpg', isPreSubmission: true },
+    ];
+    let approvedAll = false;
+    const mock = installFetchMock({
+      'GET /api/albums/album-1/party-uploads': () =>
+        jsonResponse(listResponse(approvedAll ? pre.map((p) => ({ ...p, status: 'approved' })) : [...pre, pending], true)),
+      'POST /api/albums/album-1/party-uploads/file-7/approve': () => emptyResponse(204),
+      'POST /api/albums/album-1/party-uploads/file-8/approve': () => { approvedAll = true; return emptyResponse(204); },
+    });
+
+    render(wrapper());
+    const panel = await screen.findByTestId('party-uploads-presubmitted');
+    expect(within(panel).getByText('pre1.jpg')).toBeInTheDocument();
+    expect(within(panel).queryByText('wait.jpg')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('party-uploads-pending')).queryByText('pre1.jpg')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('party-uploads-approve-all'));
+    await waitFor(() => {
+      expect(mock.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/approve'))).toHaveLength(2);
+    });
+    expect(mock.calls.some((c) => c.url.includes('/file-2/approve'))).toBe(false);
+  });
 });

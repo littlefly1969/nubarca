@@ -96,6 +96,22 @@ export function PartyUploadsPage({
     }
   };
 
+  const handleApproveAll = async (items: PartyUploadItem[]) => {
+    if (!albumId || items.length === 0) return;
+    setBusy(true);
+    try {
+      for (const item of items) {
+        await api.moderatePartyUpload(albumId, item.fileItemId, 'approve');
+      }
+      load();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) { invalidateAuth(); return; }
+      setStatus({ kind: 'error', message: t('partyUploads.updateError') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleToggleApproval = async (next: boolean) => {
     if (!albumId) return;
     if (next && !window.confirm(t('partyUploads.confirmEnableApproval'))) return;
@@ -148,7 +164,10 @@ export function PartyUploadsPage({
   }
 
   const { list } = status;
-  const pending = list.items.filter((i) => i.status === 'pending');
+  // Sent from the invitation BEFORE the party: their own list, first, with
+  // one button for all of them — the host usually says yes to the lot.
+  const preSent = list.items.filter((i) => i.status === 'pending' && i.isPreSubmission);
+  const pending = list.items.filter((i) => i.status === 'pending' && !i.isPreSubmission);
   const visible = list.items.filter((i) => i.status === 'approved');
   const removed = list.items.filter((i) =>
     i.status === 'hidden' || i.status === 'rejected' || i.status === 'removed_from_album');
@@ -192,6 +211,47 @@ export function PartyUploadsPage({
             title={t('partyUploads.emptyTitle')}
             body={t('partyUploads.empty')}
           />
+        )}
+
+        {preSent.length > 0 && (
+          <Panel
+            title={t('partyPreSubmit.queueTitle')}
+            note={t('partyPreSubmit.queueNote')}
+            testId="party-uploads-presubmitted"
+            headingLevel={2}
+            aside={<Badge kind="warn">{t('party.photos.pending', { count: preSent.length })}</Badge>}
+            actions={(
+              <Button
+                tone="primary" disabled={busy} data-testid="party-uploads-approve-all"
+                onClick={() => void handleApproveAll(preSent)}
+              >
+                {t('partyPreSubmit.approveAll')}
+              </Button>
+            )}
+          >
+            <ul className="pw-mod-list">
+              {preSent.map((item) => (
+                <PartyUploadRow key={item.fileItemId} item={item} busy={busy}>
+                  <Button
+                    tone="primary"
+                    disabled={busy}
+                    aria-label={t('partyUploads.approveLabel', { name: item.name })}
+                    onClick={() => void handleModerate(item, 'approve')}
+                  >
+                    {t('partyUploads.approve')}
+                  </Button>
+                  <Button
+                    tone="danger"
+                    disabled={busy}
+                    aria-label={t('partyUploads.rejectLabel', { name: item.name })}
+                    onClick={() => void handleModerate(item, 'reject')}
+                  >
+                    {t('partyUploads.reject')}
+                  </Button>
+                </PartyUploadRow>
+              ))}
+            </ul>
+          </Panel>
         )}
 
         {pending.length > 0 && (
@@ -306,6 +366,16 @@ function PartyUploadRow({
           </span>
           <span aria-hidden> · </span>
           <span>{formatDate(item.uploadedAt)}</span>
+          {item.isPreSubmission && (
+            <>
+              <span aria-hidden> · </span>
+              <span data-testid="party-upload-presubmitted">
+                {item.invitationLabel
+                  ? t('partyPreSubmit.fromInvitation', { label: item.invitationLabel })
+                  : t('partyPreSubmit.fromLink')}
+              </span>
+            </>
+          )}
         </span>
       </span>
       <span className="pw-mod-actions">{children}</span>
