@@ -5063,6 +5063,8 @@ const en: Partial<Record<MessageKey, string>> = {
   'partyPreSubmit.queueTitle': 'Sent before the party',
   'partyPreSubmit.queueNote': 'Sent by guests from the invitation. Nobody sees them until you approve them.',
   'partyPreSubmit.approveAll': 'Approve all',
+  'partyPreSubmit.approveAllPartial_one': 'Approved {done} of {total}; {count} failed.',
+  'partyPreSubmit.approveAllPartial_other': 'Approved {done} of {total}; {count} failed.',
   'partyPreSubmit.fromInvitation': 'from {label}',
   'partyPreSubmit.fromLink': 'from the party link',
   'partyPreSubmit.guest.title': 'Send us your photos for the party',

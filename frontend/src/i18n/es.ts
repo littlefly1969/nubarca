@@ -4722,6 +4722,8 @@ const es: Partial<Record<MessageKey, string>> = {
   'partyPreSubmit.queueTitle': 'Enviadas antes de la fiesta',
   'partyPreSubmit.queueNote': 'Enviadas por los invitados desde la invitación. Nadie las ve hasta que las apruebes.',
   'partyPreSubmit.approveAll': 'Aprobar todas',
+  'partyPreSubmit.approveAllPartial_one': 'Aprobadas {done} de {total}; {count} no se pudo aprobar.',
+  'partyPreSubmit.approveAllPartial_other': 'Aprobadas {done} de {total}; {count} no se pudieron aprobar.',
   'partyPreSubmit.fromInvitation': 'de {label}',
   'partyPreSubmit.fromLink': 'desde el enlace de la fiesta',
   'partyPreSubmit.guest.title': 'Envíanos tus fotos para la fiesta',

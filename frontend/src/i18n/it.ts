@@ -5107,6 +5107,8 @@ const it = {
   'partyPreSubmit.queueTitle': 'Inviate prima della festa',
   'partyPreSubmit.queueNote': 'Mandate dagli ospiti dall\'invito. Nessuno le vede finché non le approvi.',
   'partyPreSubmit.approveAll': 'Approva tutte',
+  'partyPreSubmit.approveAllPartial_one': 'Approvate {done} di {total}; {count} non riuscita.',
+  'partyPreSubmit.approveAllPartial_other': 'Approvate {done} di {total}; {count} non riuscite.',
   'partyPreSubmit.fromInvitation': 'da {label}',
   'partyPreSubmit.fromLink': 'dal link della festa',
   'partyPreSubmit.guest.title': 'Mandaci le tue foto per la festa',

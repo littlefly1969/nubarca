@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { SharedAlbumDetailPage } from './SharedAlbumDetailPage';
@@ -125,5 +125,19 @@ describe('SharedAlbumDetailPage — subalbums', () => {
 
     await waitFor(() => expect(assigned).toEqual([{ sectionId: 'sec-1', fileItemIds: ['f2'] }]));
     expect(await screen.findByTestId('shared-album-notice')).toHaveTextContent('1 foto spostata in «Spiaggia».');
+  });
+
+  it('closes an open viewer when the subalbum changes, instead of reopening it on the new list', async () => {
+    mock(ALBUM, false);
+    renderPage();
+    const tiles = await screen.findAllByTestId('shared-media-tile');
+    expect(tiles).toHaveLength(2);
+    await userEvent.click(tiles[0]);
+    expect(await screen.findByTestId('media-viewer-image'))
+      .toHaveAttribute('src', '/api/shared-albums/alb-1/media/f1/preview');
+
+    fireEvent.click(screen.getByRole('button', { name: /Spiaggia/ }));
+    await waitFor(() => expect(screen.getAllByTestId('shared-media-tile')).toHaveLength(1));
+    expect(screen.queryByTestId('media-viewer')).not.toBeInTheDocument();
   });
 });

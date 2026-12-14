@@ -36,8 +36,22 @@ export function PartyPreSubmissionCard({ door }: { door: PartyPreSubmissionDoor 
     return () => ctrl.abort();
   }, [door.kind, door.token]);
 
-  // Object URLs live exactly as long as the preview that shows them.
-  useEffect(() => () => { picked.forEach((p) => URL.revokeObjectURL(p.url)); }, [picked]);
+  // Object URLs live exactly as long as the preview that shows them. Every URL
+  // created is registered here and revoked exactly once: when its preview is
+  // taken back, when it has been sent, or when the card goes away. Never from an
+  // effect keyed on the list (that would revoke previews still on screen) and
+  // never inside a state setter (StrictMode runs those twice).
+  const urls = useRef(new Set<string>());
+  useEffect(() => {
+    const live = urls.current;
+    return () => {
+      live.forEach((url) => URL.revokeObjectURL(url));
+      live.clear();
+    };
+  }, []);
+  const release = (url: string) => {
+    if (urls.current.delete(url)) URL.revokeObjectURL(url);
+  };
 
   const remaining = status?.remaining ?? 0;
   const room = useMemo(() => Math.max(0, remaining - picked.length), [remaining, picked.length]);
@@ -51,28 +65,29 @@ export function PartyPreSubmissionCard({ door }: { door: PartyPreSubmissionDoor 
     setNotice(wanted.length > taken.length
       ? { tone: 'warn', text: tn(remaining, 'partyPreSubmit.guest.trimmed') }
       : null);
-    setPicked((prev) => [
-      ...prev,
-      ...taken.map((file) => ({ file, url: URL.createObjectURL(file), video: file.type.startsWith('video/') })),
-    ]);
+    const added = taken.map((file) => {
+      const url = URL.createObjectURL(file);
+      urls.current.add(url);
+      return { file, url, video: file.type.startsWith('video/') };
+    });
+    setPicked((prev) => [...prev, ...added]);
     if (input.current) input.current.value = '';
   }
 
-  function drop(index: number) {
-    setPicked((prev) => {
-      URL.revokeObjectURL(prev[index].url);
-      return prev.filter((_, i) => i !== index);
-    });
+  function drop(gone: Picked) {
+    release(gone.url);
+    setPicked((prev) => prev.filter((p) => p !== gone));
   }
 
   async function send() {
     if (picked.length === 0 || sending) return;
+    const sent = picked;
     setSending(true); setNotice(null);
     try {
-      const result = await sendPartyPreSubmissions(door, picked.map((p) => p.file));
+      const result = await sendPartyPreSubmissions(door, sent.map((p) => p.file));
       setStatus((prev) => prev && { ...prev, remaining: result.remaining, used: prev.max - result.remaining });
-      picked.forEach((p) => URL.revokeObjectURL(p.url));
-      setPicked([]);
+      sent.forEach((p) => release(p.url));
+      setPicked((prev) => prev.filter((p) => !sent.includes(p)));
       setNotice(result.accepted > 0
         ? {
           tone: result.rejected + result.quotaRejected > 0 ? 'warn' : 'ok',
@@ -106,7 +121,7 @@ export function PartyPreSubmissionCard({ door }: { door: PartyPreSubmissionDoor 
 
       {picked.length > 0 && (
         <ul className="party-presubmit-picks" data-testid="party-presubmit-picks">
-          {picked.map((p, i) => (
+          {picked.map((p) => (
             <li key={p.url} className="party-presubmit-pick">
               {p.video
                 ? <video src={p.url} muted playsInline preload="metadata" aria-label={p.file.name} />
@@ -114,7 +129,7 @@ export function PartyPreSubmissionCard({ door }: { door: PartyPreSubmissionDoor 
               <button
                 type="button" className="party-presubmit-drop" disabled={sending}
                 aria-label={t('partyPreSubmit.guest.remove', { name: p.file.name })}
-                onClick={() => drop(i)}
+                onClick={() => drop(p)}
               >
                 ×
               </button>

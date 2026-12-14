@@ -55,9 +55,19 @@ export function useSharedAlbumItems(
   // Guards against two overlapping "load the next page" requests, which an
   // observer that fires twice would otherwise start.
   const loadingMoreRef = useRef(false);
+  // Every (album, kind, section, reload) is one generation. A next page asked
+  // for under an older generation belongs to a list that is no longer on
+  // screen: it is aborted, and should its answer arrive anyway it is ignored —
+  // its items, cursor and phase included — so a subalbum switch mid-scroll
+  // can never append the previous subalbum's photos.
+  const generationRef = useRef(0);
+  const moreAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     abortRef.current?.abort();
+    moreAbortRef.current?.abort();
+    moreAbortRef.current = null;
+    const generation = ++generationRef.current;
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setPhase({ kind: 'loading' });
@@ -67,7 +77,7 @@ export function useSharedAlbumItems(
 
     listSharedAlbumItems(albumId, { kind, section }, ctrl.signal)
       .then((page) => {
-        if (ctrl.signal.aborted) return;
+        if (ctrl.signal.aborted || generation !== generationRef.current) return;
         setItems(page.items);
         setCursor(page.nextCursor);
         setCounts({
@@ -76,20 +86,29 @@ export function useSharedAlbumItems(
         setPhase({ kind: 'ready' });
       })
       .catch((err) => {
+        if (ctrl.signal.aborted || generation !== generationRef.current) return;
         if ((err as Error).name === 'AbortError') return;
         if (err instanceof ApiError && err.status === 401) { onAuthError(); return; }
         setPhase({ kind: err instanceof ApiError && err.status === 404 ? 'unavailable' : 'error' });
       });
 
-    return () => ctrl.abort();
+    return () => {
+      ctrl.abort();
+      moreAbortRef.current?.abort();
+    };
   }, [albumId, kind, section, reloadToken, onAuthError]);
 
   const loadMore = useCallback(() => {
     if (cursor === null || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
+    const generation = generationRef.current;
+    const ctrl = new AbortController();
+    moreAbortRef.current = ctrl;
+    const stale = () => ctrl.signal.aborted || generation !== generationRef.current;
     setPhase({ kind: 'loadingMore' });
-    listSharedAlbumItems(albumId, { kind, cursor, section })
+    listSharedAlbumItems(albumId, { kind, cursor, section }, ctrl.signal)
       .then((page) => {
+        if (stale()) return;
         // Append by identity, never by trusting the page boundary: a keyset
         // cursor should not repeat, and if it ever does the wall must not show
         // the same tile twice.
@@ -104,11 +123,18 @@ export function useSharedAlbumItems(
         setPhase({ kind: 'ready' });
       })
       .catch((err) => {
+        if (stale() || (err as Error).name === 'AbortError') return;
         if (err instanceof ApiError && err.status === 401) { onAuthError(); return; }
         // A membership that ended mid-scroll: the album is simply gone now.
         setPhase({ kind: err instanceof ApiError && err.status === 404 ? 'unavailable' : 'error' });
       })
-      .finally(() => { loadingMoreRef.current = false; });
+      .finally(() => {
+        // The new generation already reset this flag; a late answer must not
+        // clear it from under a page the new list has started.
+        if (generation !== generationRef.current) return;
+        loadingMoreRef.current = false;
+        if (moreAbortRef.current === ctrl) moreAbortRef.current = null;
+      });
   }, [albumId, kind, cursor, section, onAuthError]);
 
   const refresh = useCallback(() => setReloadToken((n) => n + 1), []);

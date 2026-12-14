@@ -26,23 +26,30 @@ export interface AlbumSectionsState {
 /** The album's subalbums, re-read on demand (after a move changes the counts). */
 export function useAlbumSections(albumId: string): AlbumSectionsState {
   const { invalidateAuth } = useAuth();
-  const [list, setList] = useState<AlbumSectionList | null>(null);
+  // The list is kept WITH the album it was read for: another album's subalbums
+  // are never offered, not even for the moment before its own list arrives.
+  const [loaded, setLoaded] = useState<{ albumId: string; list: AlbumSectionList } | null>(null);
   const [token, setToken] = useState(0);
 
   useEffect(() => {
     const ctrl = new AbortController();
     listAlbumSections(albumId, ctrl.signal)
-      .then(setList)
+      .then((list) => {
+        // An answer for an album (or a read) that is no longer current.
+        if (ctrl.signal.aborted) return;
+        setLoaded({ albumId, list });
+      })
       .catch((err) => {
-        if ((err as Error).name === 'AbortError') return;
+        if (ctrl.signal.aborted || (err as Error).name === 'AbortError') return;
         if (err instanceof ApiError && err.status === 401) invalidateAuth();
         // Anything else: the row simply stays hidden; the album still works.
+        setLoaded(null);
       });
     return () => ctrl.abort();
   }, [albumId, token, invalidateAuth]);
 
   const reload = useCallback(() => setToken((n) => n + 1), []);
-  return { list, reload };
+  return { list: loaded?.albumId === albumId ? loaded.list : null, reload };
 }
 
 /** The message for a failed subalbum write, by the server's answer. */

@@ -196,4 +196,69 @@ describe('PartyUploadsPage', () => {
     });
     expect(mock.calls.some((c) => c.url.includes('/file-2/approve'))).toBe(false);
   });
+
+  it('approves every pre-sent item past a failure, reloads, and retries only what is still waiting', async () => {
+    const user = userEvent.setup();
+    const ids = ['file-11', 'file-12', 'file-13', 'file-14', 'file-15'];
+    const status: Record<string, string> = Object.fromEntries(ids.map((id) => [id, 'pending']));
+    const failOnce = new Set(['file-12', 'file-14']);
+    const approve = (id: string) => () => {
+      if (failOnce.delete(id)) return jsonResponse({ error: 'boom' }, 500);
+      status[id] = 'approved';
+      return emptyResponse(204);
+    };
+    const mock = installFetchMock({
+      'GET /api/albums/album-1/party-uploads': () => jsonResponse(listResponse(
+        ids.map((id) => ({ ...pending, fileItemId: id, name: `${id}.jpg`, isPreSubmission: true, status: status[id] })),
+        true,
+      )),
+      ...Object.fromEntries(ids.map((id) => [`POST /api/albums/album-1/party-uploads/${id}/approve`, approve(id)])),
+    });
+    const lists = () => mock.calls.filter((c) => c.method === 'GET' && c.url.includes('/party-uploads')).length;
+    const approvals = () => mock.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/approve')).map((c) => c.url);
+
+    render(wrapper());
+    await user.click(await screen.findByTestId('party-uploads-approve-all'));
+
+    const notice = await screen.findByTestId('party-uploads-approve-all-partial');
+    expect(notice).toHaveTextContent('Approvate 3 di 5; 2 non riuscite.');
+    // Every item was tried, the failures did not stop the rest, and the queue was re-read.
+    expect(approvals()).toHaveLength(5);
+    expect(lists()).toBe(2);
+    expect(screen.queryByTestId('party-uploads-error')).not.toBeInTheDocument();
+    const panel = await screen.findByTestId('party-uploads-presubmitted');
+    expect(within(panel).getAllByTestId('party-upload-row')).toHaveLength(2);
+
+    await user.click(within(notice).getByTestId('party-uploads-approve-all-retry'));
+    await waitFor(() => expect(screen.queryByTestId('party-uploads-presubmitted')).not.toBeInTheDocument());
+    expect(approvals().slice(5).sort()).toEqual([
+      '/api/albums/album-1/party-uploads/file-12/approve',
+      '/api/albums/album-1/party-uploads/file-14/approve',
+    ]);
+    expect(screen.queryByTestId('party-uploads-approve-all-partial')).not.toBeInTheDocument();
+  });
+
+  it('stops and signs out when approve-all meets a 401', async () => {
+    const user = userEvent.setup();
+    const invalidateAuth = vi.fn();
+    const pre = ['file-21', 'file-22', 'file-23'].map((id) => ({ ...pending, fileItemId: id, name: `${id}.jpg`, isPreSubmission: true }));
+    const mock = installFetchMock({
+      'GET /api/albums/album-1/party-uploads': () => jsonResponse(listResponse(pre, true)),
+      'POST /api/albums/album-1/party-uploads/file-21/approve': () => emptyResponse(204),
+      'POST /api/albums/album-1/party-uploads/file-22/approve': () => jsonResponse({ error: 'unauthorized' }, 401),
+      'POST /api/albums/album-1/party-uploads/file-23/approve': () => emptyResponse(204),
+    });
+    render(
+      <AuthedWrapper value={{ invalidateAuth }}>
+        <MemoryRouter initialEntries={['/albums/album-1/party-uploads']}>
+          <Routes>
+            <Route path="/albums/:albumId/party-uploads" element={<PartyUploadsPage />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthedWrapper>,
+    );
+    await user.click(await screen.findByTestId('party-uploads-approve-all'));
+    await waitFor(() => expect(invalidateAuth).toHaveBeenCalled());
+    expect(mock.calls.some((c) => c.url.includes('/file-23/approve'))).toBe(false);
+  });
 });

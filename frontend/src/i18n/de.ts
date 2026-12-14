@@ -4722,6 +4722,8 @@ const de: Partial<Record<MessageKey, string>> = {
   'partyPreSubmit.queueTitle': 'Vor dem Fest geschickt',
   'partyPreSubmit.queueNote': 'Von Gästen über die Einladung geschickt. Niemand sieht sie, bis du sie freigibst.',
   'partyPreSubmit.approveAll': 'Alle freigeben',
+  'partyPreSubmit.approveAllPartial_one': '{done} von {total} freigegeben; {count} fehlgeschlagen.',
+  'partyPreSubmit.approveAllPartial_other': '{done} von {total} freigegeben; {count} fehlgeschlagen.',
   'partyPreSubmit.fromInvitation': 'von {label}',
   'partyPreSubmit.fromLink': 'über den Festlink',
   'partyPreSubmit.guest.title': 'Schick uns deine Fotos für das Fest',

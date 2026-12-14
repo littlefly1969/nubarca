@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AnonWrapper, installFetchMock, jsonResponse } from '../test-utils';
@@ -70,5 +71,88 @@ describe('PartyPreSubmissionCard', () => {
     const notice = await screen.findByTestId('party-presubmit-notice');
     expect(notice.textContent).toMatch(/\S/);
     expect(screen.getByTestId('party-presubmit-picks')).toBeTruthy();
+  });
+
+  describe('preview object URLs', () => {
+    const video = (name: string) => new File(['v'], name, { type: 'video/mp4' });
+    const revoked = () => (URL.revokeObjectURL as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0]);
+    const preview = (name: string) =>
+      document.querySelector(`img[alt="${name}"], video[aria-label="${name}"]`);
+    const srcOf = (name: string) => preview(name)?.getAttribute('src') ?? null;
+
+    function renderStrict() {
+      return render(
+        <StrictMode>
+          <AnonWrapper><PartyPreSubmissionCard door={{ kind: 'party', token: 'tok' }} /></AnonWrapper>
+        </StrictMode>,
+      );
+    }
+
+    it('keeps earlier previews alive across picks and revokes only what is taken back, sent or left at unmount', async () => {
+      let sentBody: unknown = null;
+      installFetchMock({
+        'GET /api/party/tok/presubmissions': () => jsonResponse({ open: true, max: 10, used: 0, remaining: 10 }),
+        'POST /api/party/tok/presubmissions': (req) => {
+          sentBody = req.body;
+          return jsonResponse({ accepted: 2, rejected: 0, quotaRejected: 0, remaining: 8 });
+        },
+      });
+      const { unmount } = renderStrict();
+      const input = await screen.findByTestId('party-presubmit-input');
+
+      // First pick: an image. Second pick: a video and another image.
+      fireEvent.change(input, { target: { files: [photo('a.jpg')] } });
+      await screen.findByAltText('a.jpg');
+      const aSrc = srcOf('a.jpg');
+      expect(aSrc).toMatch(/^blob:/);
+
+      fireEvent.change(input, { target: { files: [video('b.mp4'), photo('c.jpg')] } });
+      await screen.findByAltText('c.jpg');
+      expect(preview('b.mp4')?.tagName).toBe('VIDEO');
+      expect(srcOf('a.jpg')).toBe(aSrc);
+      expect(revoked()).toEqual([]);
+      const bSrc = srcOf('b.mp4');
+      const cSrc = srcOf('c.jpg');
+
+      // Taking back the video revokes that one URL only.
+      fireEvent.click(screen.getByRole('button', { name: 'Togli b.mp4' }));
+      await waitFor(() => expect(preview('b.mp4')).toBeNull());
+      expect(revoked()).toEqual([bSrc]);
+      expect(srcOf('a.jpg')).toBe(aSrc);
+      expect(srcOf('c.jpg')).toBe(cSrc);
+
+      // Sending revokes exactly the ones sent.
+      fireEvent.click(screen.getByTestId('party-presubmit-send'));
+      await waitFor(() => expect(screen.queryByTestId('party-presubmit-picks')).toBeNull());
+      expect(sentBody).not.toBeNull();
+      expect([...revoked()].sort()).toEqual([aSrc, bSrc, cSrc].sort());
+
+      // A new pick after the send stays alive until the card goes away.
+      fireEvent.change(input, { target: { files: [video('d.mp4')] } });
+      await waitFor(() => expect(preview('d.mp4')?.tagName).toBe('VIDEO'));
+      const dSrc = srcOf('d.mp4');
+      expect(revoked()).not.toContain(dSrc);
+
+      unmount();
+      expect(revoked()).toContain(dSrc);
+      // Each URL is revoked exactly once.
+      expect(new Set(revoked()).size).toBe(revoked().length);
+    });
+
+    it('revokes every preview still shown when the card unmounts', async () => {
+      installFetchMock({
+        'GET /api/party/tok/presubmissions': () => jsonResponse({ open: true, max: 10, used: 0, remaining: 10 }),
+      });
+      const { unmount } = renderStrict();
+      const input = await screen.findByTestId('party-presubmit-input');
+      fireEvent.change(input, { target: { files: [photo('a.jpg')] } });
+      fireEvent.change(input, { target: { files: [video('b.mp4')] } });
+      await waitFor(() => expect(preview('b.mp4')?.tagName).toBe('VIDEO'));
+      const shown = [srcOf('a.jpg'), srcOf('b.mp4')];
+      expect(revoked()).toEqual([]);
+
+      unmount();
+      expect([...revoked()].sort()).toEqual([...shown].sort());
+    });
   });
 });

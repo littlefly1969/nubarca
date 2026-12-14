@@ -65,6 +65,16 @@ export function SharedAlbumBrowser({
   const { invalidateAuth } = useAuth();
   const [kind, setKind] = useState<SharedAlbumItemKind>('all');
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  // Another subalbum (or album) is another list: an open viewer (and with it a
+  // Play run) pointed at an index of the old one, so it closes — exactly as
+  // changing the kind tab does. The picks stay: they are the member's own,
+  // album-wide and synced, not a property of the subalbum on screen.
+  const listKey = `${albumId}/${section ?? ''}`;
+  const [shownList, setShownList] = useState(listKey);
+  if (shownList !== listKey) {
+    setShownList(listKey);
+    setOpenIndex(null);
+  }
 
   const wall = useSharedAlbumItems(albumId, kind, invalidateAuth, section);
   const [sectionMoveIds, setSectionMoveIds] = useState<string[] | null>(null);

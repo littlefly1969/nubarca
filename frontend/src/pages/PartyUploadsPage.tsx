@@ -51,10 +51,12 @@ export function PartyUploadsPage({
   const [searchParams] = useSearchParams();
   const partyId = searchParams.get('party');
   const { invalidateAuth } = useAuth();
-  const { t } = useI18n();
+  const { t, tn } = useI18n();
   const api = usePartyApi();
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
+  // What the last «Approve all» could not do, so the host can try the rest again.
+  const [approveAllFailed, setApproveAllFailed] = useState<{ done: number; failed: number } | null>(null);
 
   const load = useCallback(() => {
     if (!albumId) return;
@@ -96,17 +98,26 @@ export function PartyUploadsPage({
     }
   };
 
+  // One approval per item: a failure on one does not stop the others, and the
+  // queue is ALWAYS re-read afterwards, because some may have gone through.
   const handleApproveAll = async (items: PartyUploadItem[]) => {
     if (!albumId || items.length === 0) return;
     setBusy(true);
+    setApproveAllFailed(null);
+    let done = 0;
+    let failed = 0;
     try {
       for (const item of items) {
-        await api.moderatePartyUpload(albumId, item.fileItemId, 'approve');
+        try {
+          await api.moderatePartyUpload(albumId, item.fileItemId, 'approve');
+          done += 1;
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 401) { invalidateAuth(); return; }
+          failed += 1;
+        }
       }
+      if (failed > 0) setApproveAllFailed({ done, failed });
       load();
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) { invalidateAuth(); return; }
-      setStatus({ kind: 'error', message: t('partyUploads.updateError') });
     } finally {
       setBusy(false);
     }
@@ -185,6 +196,24 @@ export function PartyUploadsPage({
       </header>
 
       <div className="pw-panels">
+        {approveAllFailed && (
+          <Notice
+            tone="warn"
+            testId="party-uploads-approve-all-partial"
+            title={tn(approveAllFailed.failed, 'partyPreSubmit.approveAllPartial', {
+              done: approveAllFailed.done,
+              total: approveAllFailed.done + approveAllFailed.failed,
+            })}
+            // The retry takes only what is still waiting, as just re-read.
+            actions={preSent.length > 0 ? (
+              <Button disabled={busy} data-testid="party-uploads-approve-all-retry"
+                onClick={() => void handleApproveAll(preSent)}>
+                {t('common.retry')}
+              </Button>
+            ) : undefined}
+          />
+        )}
+
         {/* The rule lives WITH the queue it explains: this is the answer to
             "why are these waiting", so it is not a second copy of a switch
             kept somewhere else. */}
