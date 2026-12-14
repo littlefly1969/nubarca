@@ -42,6 +42,7 @@ public class AppDbContext : DbContext
     public DbSet<AlbumShareChallenge> AlbumShareChallenges => Set<AlbumShareChallenge>();
     public DbSet<AlbumShareDevice> AlbumShareDevices => Set<AlbumShareDevice>();
     public DbSet<AlbumItem> AlbumItems => Set<AlbumItem>();
+    public DbSet<AlbumSection> AlbumSections => Set<AlbumSection>();
     // Owner lists of media + the account's current selection (references only).
     public DbSet<MediaList> MediaLists => Set<MediaList>();
     public DbSet<MediaListItem> MediaListItems => Set<MediaListItem>();

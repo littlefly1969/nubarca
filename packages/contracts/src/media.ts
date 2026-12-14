@@ -111,6 +111,8 @@ export interface ListMediaQuery {
   minHeight?: number;
   codec?: string;
   hasAudio?: boolean;
+  // ---- album-only: one subalbum's id, or 'none' for the photos in no subalbum ----
+  section?: string;
 }
 
 /**
@@ -150,6 +152,7 @@ export function mediaQueryToParams(query: ListMediaQuery): QueryParams {
   b.setNumber('minHeight', query.minHeight);
   b.setOptional('codec', query.codec);
   b.setBool('hasAudio', query.hasAudio);
+  b.setOptional('section', query.section);
   return b.build();
 }
 
@@ -214,6 +217,8 @@ export interface SearchSemanticMediaQuery {
    * presented as a right one.
    */
   albumId?: string;
+  /** A subalbum of `albumId` (or `'none'`): physical too, applied before ranking. */
+  section?: string;
 }
 
 export function semanticMediaQueryToParams(query: SearchSemanticMediaQuery): QueryParams {
@@ -230,6 +235,7 @@ export function semanticMediaQueryToParams(query: SearchSemanticMediaQuery): Que
     b.set('albumMembership', query.albumMembership);
   }
   b.setOptional('albumId', query.albumId);
+  b.setOptional('section', query.section);
   return b.build();
 }
 

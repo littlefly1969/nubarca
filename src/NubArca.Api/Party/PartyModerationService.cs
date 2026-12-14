@@ -1,3 +1,4 @@
+using NubArca.Api.Albums;
 using Microsoft.EntityFrameworkCore;
 using NubArca.Api.Data;
 using NubArca.Api.Domain;
@@ -41,16 +42,24 @@ public sealed class PartyModerationService : IPartyModerationService
             .Join(_db.FileItems.AsNoTracking(),
                 pu => pu.FileItemId,
                 f => f.Id,
-                (pu, f) => new { pu.FileItemId, pu.Status, pu.UploadedAt, pu.ModeratedAt, f.Name, f.BlobObjectId, f.OwnerUserId, f.DeletedAt })
+                (pu, f) => new { pu.FileItemId, pu.Status, pu.UploadedAt, pu.ModeratedAt, pu.IsPreSubmission, pu.PartyInvitationGroupId, f.Name, f.BlobObjectId, f.OwnerUserId, f.DeletedAt })
             .Where(x => x.OwnerUserId == ownerUserId && x.DeletedAt == null)
             .Join(_db.BlobMetadata.AsNoTracking(),
                 x => x.BlobObjectId,
                 m => m.BlobObjectId,
-                (x, m) => new { x.FileItemId, x.Status, x.UploadedAt, x.ModeratedAt, x.Name, m.MediaCategory, m.DetectedContentType })
+                (x, m) => new { x.FileItemId, x.Status, x.UploadedAt, x.ModeratedAt, x.IsPreSubmission, x.PartyInvitationGroupId, x.Name, m.MediaCategory, m.DetectedContentType })
             .OrderByDescending(x => x.UploadedAt)
             .ToListAsync(cancellationToken);
 
         var approvalMode = await CurrentApprovalModeAsync(ownerUserId, albumId, cancellationToken);
+
+        var groupIds = rows.Where(r => r.PartyInvitationGroupId != null)
+            .Select(r => r.PartyInvitationGroupId!.Value).Distinct().ToList();
+        var labels = groupIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await _db.PartyInvitationGroups.AsNoTracking()
+                .Where(g => groupIds.Contains(g.Id))
+                .ToDictionaryAsync(g => g.Id, g => g.Label, cancellationToken);
 
         var items = rows
             .Select(x => new PartyUploadItemDto(
@@ -62,7 +71,9 @@ public sealed class PartyModerationService : IPartyModerationService
                 x.Status,
                 ThumbnailUrl(x.FileItemId),
                 x.UploadedAt,
-                x.ModeratedAt))
+                x.ModeratedAt,
+                x.IsPreSubmission,
+                x.PartyInvitationGroupId is Guid g ? labels.GetValueOrDefault(g) : null))
             .ToList();
 
         return new PartyUploadListDto(albumId, approvalMode, items);
@@ -79,6 +90,19 @@ public sealed class PartyModerationService : IPartyModerationService
         if (row is null)
         {
             return false;
+        }
+
+        // A photograph sent before the party that is approved back into the
+        // album returns to the product's "sent before" subalbum: its
+        // provenance is on this row. Made (if need be) before anything is
+        // changed here, because that write commits on its own.
+        Guid? sectionId = null;
+        if (status == PartyUploadStatuses.Approved && row.IsPreSubmission)
+        {
+            sectionId = await AlbumSectionService.EnsureSystemSectionAsync(
+                _db, albumId, AlbumSectionSystemKeys.PartyPreSubmissions,
+                PartyPreSubmissionLimits.DefaultSectionName, _clock.GetUtcNow().UtcDateTime,
+                cancellationToken);
         }
 
         row.Status = status;
@@ -118,6 +142,7 @@ public sealed class PartyModerationService : IPartyModerationService
                     // owner-owned by then (checked just above), and it is the
                     // owner's moderation decision that puts it back.
                     AddedByUserId = ownerUserId,
+                    SectionId = sectionId,
                 });
             }
         }

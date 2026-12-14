@@ -191,6 +191,29 @@ public sealed class TvMediaService : ITvMediaService
 
         var partyUrls = await _party.GetActivePartyUrlsAsync(ownerUserId, [album.Id], cancellationToken);
         partyUrls.TryGetValue(album.Id, out var party);
+
+        // A running party plays what its regia chose: media sent before the
+        // party, the party's own, or both in proportion (PartySlideshowOrder).
+        // The order is the server's, so every television follows it unchanged.
+        if (party is not null)
+        {
+            // "Sent before" is PROVENANCE, recorded on the moderation row when
+            // the guest sent it, and scoped to THIS party: subalbum membership
+            // is the host's filing and may be moved, renamed or deleted
+            // without changing what the slideshow plays. The regia's counts
+            // read the same rows.
+            var partyId = party.PartyId;
+            var preSubmitted = (await _db.PartyUploadItems.AsNoTracking()
+                    .Where(u => u.AlbumId == albumId && u.IsPreSubmission
+                        && _db.PartyAlbumLinks.Any(l => l.Id == u.PartyAlbumLinkId && l.PartyId == partyId))
+                    .Select(u => u.FileItemId)
+                    .ToListAsync(cancellationToken))
+                .ToHashSet();
+            items = NubArca.Api.Party.PartySlideshowOrder
+                .Arrange(items, i => preSubmitted.Contains(i.Id), party.SlideshowSource)
+                .ToList();
+        }
+
         return new TvAlbumItemsDto(
             album.Id, album.Name, items,
             PartyEnabled: party is not null,

@@ -218,6 +218,11 @@ public sealed class PartyService : IPartyService
 
         var now = _clock.GetUtcNow().UtcDateTime;
         var leavingLive = party.Status == PartyStatuses.Live && target != PartyStatuses.Live;
+        // Leaving "before the party" closes the invitation's upload door, which
+        // admits each file under the same link-row lock (PartyPreSubmissionService):
+        // joining that boundary means a file is either in before the party
+        // starts or refused after, never accepted against a party already live.
+        var leavingBefore = party.Status == PartyStatuses.Published && target != PartyStatuses.Published;
         party.Status = target;
         // The timestamps record what HAPPENED, so they are written by the
         // transition that happened and never inferred from a status being read.
@@ -226,7 +231,7 @@ public sealed class PartyService : IPartyService
         party.Version++;
         party.UpdatedAt = now;
 
-        if (!leavingLive)
+        if (!leavingLive && !leavingBefore)
         {
             await _db.SaveChangesAsync(cancellationToken);
             return PartyMutationResult.Ok(await ProjectAsync(party, cancellationToken));
@@ -256,12 +261,15 @@ public sealed class PartyService : IPartyService
                 .ExecuteUpdateAsync(
                     s => s.SetProperty(l => l.GuestbookControlVersion, l => l.GuestbookControlVersion),
                     cancellationToken);
-            await _db.PartyAlbumLinks
-                .Where(l => l.PartyId == party.Id && l.GuestbookTvActive)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(l => l.GuestbookTvActive, false)
-                    .SetProperty(l => l.GuestbookControlVersion, l => l.GuestbookControlVersion + 1),
-                    cancellationToken);
+            if (leavingLive)
+            {
+                await _db.PartyAlbumLinks
+                    .Where(l => l.PartyId == party.Id && l.GuestbookTvActive)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(l => l.GuestbookTvActive, false)
+                        .SetProperty(l => l.GuestbookControlVersion, l => l.GuestbookControlVersion + 1),
+                        cancellationToken);
+            }
             await _db.SaveChangesAsync(cancellationToken);
             if (owned) await tx!.CommitAsync(cancellationToken);
         }

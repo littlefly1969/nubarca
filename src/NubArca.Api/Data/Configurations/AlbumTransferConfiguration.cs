@@ -97,6 +97,7 @@ public class AlbumTransferItemConfiguration : IEntityTypeConfiguration<AlbumTran
 
         builder.Property(x => x.Name).IsRequired().HasMaxLength(255);
         builder.Property(x => x.MimeType).IsRequired().HasMaxLength(255);
+        builder.Property(x => x.SectionName).HasMaxLength(AlbumSectionLimits.MaxNameLength);
         builder.Property(x => x.EffectiveDateTaken).HasColumnType("timestamp with time zone");
 
         builder.HasIndex(x => new { x.AlbumTransferId, x.SortOrder })

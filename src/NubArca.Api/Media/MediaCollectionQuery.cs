@@ -12,11 +12,29 @@ namespace NubArca.Api.Media;
 // Discriminated collection source. `Album` carries an owner-validated album id;
 // the query narrows to that album's members. `Library` is the whole owner-scoped
 // media library.
+// One subalbum of an album (SectionId), or the album's photographs in no
+// subalbum (SectionId null).
+public sealed record AlbumSectionSelector(Guid? SectionId)
+{
+    public const string NoneWire = "none";
+
+    // "none" → no subalbum; a GUID → that subalbum; absent → the whole album.
+    public static bool TryParse(string? value, out AlbumSectionSelector? selector)
+    {
+        selector = null;
+        if (string.IsNullOrWhiteSpace(value)) return true;
+        if (value == NoneWire) { selector = new AlbumSectionSelector((Guid?)null); return true; }
+        if (Guid.TryParse(value, out var id)) { selector = new AlbumSectionSelector(id); return true; }
+        return false;
+    }
+}
+
 public abstract record MediaCollectionSource
 {
     public sealed record Library : MediaCollectionSource;
 
-    public sealed record Album(Guid AlbumId) : MediaCollectionSource;
+    // `Section` narrows to one subalbum of the album (AlbumSectionSelector).
+    public sealed record Album(Guid AlbumId, AlbumSectionSelector? Section = null) : MediaCollectionSource;
 
     // One of the owner's media lists (or the current selection). The list is
     // owner-validated; a foreign/missing list is a 404 like a foreign album.

@@ -1,3 +1,4 @@
+import { PartyPreSubmissionCard } from '../party/PartyPreSubmissionCard';
 import { AlbumPhotoTextEditor } from '../text/AlbumPhotoTextEditor';
 import {
   useCallback, useEffect, useMemo, useRef, useState,
@@ -688,6 +689,7 @@ export function PartyPage() {
             inside it, rather than on a padded page above a card. */}
         <PartyBeforeHome
           context={context} onOpenPoster={openPoster} topBar={<PartyHubTopBar homeScreen />}
+          after={token ? <PartyPreSubmissionCard door={{ kind: 'party', token }} /> : undefined}
         />
         {/* Entering RELOADS: the new surface needs what the old one never asked
             for — an invitation fetched no gallery — so it is fetched now rather

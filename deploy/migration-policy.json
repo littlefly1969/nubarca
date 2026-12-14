@@ -306,6 +306,11 @@
       "automated": true,
       "previousApplicationCompatible": true,
       "reason": "Adds lithophane engine numbers: an EngineVersion column on lithophane_strips and PixelMapEngineVersion on lithophane_projects, both NOT NULL DEFAULT 1 (the legacy engine), a default of 1 on the existing lithophane_projects.EngineVersion, and two nullable STL size/triangle columns. No backfill beyond the defaults, no bytes change and published STLs are untouched. The previous application ignores the new columns and its inserts receive the legacy default, which the new application recognises and never joins with its own checkpoints; while rolled back, projects created by the new application (engine 2) are refused as unsupported_version instead of being drawn with older code. Down drops only the new columns and the default."
+    },
+    "20261214143712_AddAlbumSectionsAndPartyPreSubmissions": {
+      "automated": true,
+      "previousApplicationCompatible": true,
+      "reason": "Adds subalbums: a new album_sections table (ON DELETE CASCADE from albums, unique (AlbumId, NameKey) case-folded name, alternate key (AlbumId, Id)) and a nullable album_items.SectionId with a composite NO ACTION foreign key (AlbumId, SectionId) -> album_sections (AlbumId, Id), so a membership can only name a subalbum of its own album; plus party pre-party upload columns: party_album_links.MaxPreSubmissionsPerGuest NOT NULL DEFAULT 0 and SlideshowSource NOT NULL DEFAULT 'mixed', PreSubmissionCount NOT NULL DEFAULT 0 on party_participants and party_invitation_groups, and party_upload_items.IsPreSubmission NOT NULL DEFAULT false with a nullable PartyInvitationGroupId, and a nullable album_transfer_items.SectionName (subalbum name snapshot). No backfill, no bytes change. The previous application ignores every new column and its inserts receive the defaults. It deletes an album by deleting its album_items and then the album row, so the cascade removes the album's subalbums and rollback keeps every album delete path working (covered by AlbumSectionRollbackMigrationTests on PostgreSQL). Down drops only the new table, columns, keys and indexes."
     }
   }
 }

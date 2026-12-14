@@ -28,6 +28,10 @@ public class PartyUploadItemConfiguration : IEntityTypeConfiguration<PartyUpload
         builder.HasIndex(p => new { p.OwnerUserId, p.AlbumId, p.Status })
             .HasDatabaseName("ix_party_upload_items_owner_album_status");
 
+        builder.Property(p => p.IsPreSubmission).HasDefaultValue(false);
+        builder.HasIndex(p => p.PartyInvitationGroupId)
+            .HasDatabaseName("ix_party_upload_items_invitation_group");
+
         // If the file is hard-deleted, drop its moderation row with it.
         builder.HasOne<FileItem>()
             .WithMany()

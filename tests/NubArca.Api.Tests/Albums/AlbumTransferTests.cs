@@ -192,6 +192,34 @@ public sealed class AlbumTransferTests : IDisposable
         Assert.Equal(1, await CountTransfersAsync());
     }
 
+    [Fact]
+    public async Task An_Accepted_Copy_Keeps_The_Albums_Subalbums_As_Its_Own()
+    {
+        var (_, alice) = await _factory.CreateAuthenticatedClientAsync(SenderEmail);
+        var (_, bob) = await _factory.CreateAuthenticatedClientAsync(RecipientEmail);
+        var albumId = await CreateAlbumAsync(alice, "Inverno");
+        var a = await AddOwnPngAsync(alice, albumId, "a.png");
+        var b = await AddOwnPngAsync(alice, albumId, "b.png");
+        await AddOwnPngAsync(alice, albumId, "c.png");
+        var created = await alice.PostAsJsonAsync($"/api/albums/{albumId}/sections", new { name = "Natale" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var natale = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        (await alice.PostAsJsonAsync($"/api/albums/{albumId}/sections/assign",
+            new { sectionId = natale, fileItemIds = new[] { a, b } })).EnsureSuccessStatusCode();
+
+        var sent = await SendAsync(alice, albumId, RecipientEmail);
+        var copyId = await AcceptAsync(bob, sent.GetProperty("id").GetGuid());
+
+        // The copy has its OWN "Natale", holding the copies of a and b.
+        var list = await bob.GetFromJsonAsync<JsonElement>($"/api/albums/{copyId}/sections");
+        var sections = list.GetProperty("sections").EnumerateArray().ToArray();
+        var copied = Assert.Single(sections);
+        Assert.Equal("Natale", copied.GetProperty("name").GetString());
+        Assert.NotEqual(natale, copied.GetProperty("id").GetGuid());
+        Assert.Equal(2, copied.GetProperty("itemCount").GetInt32());
+        Assert.Equal(1, list.GetProperty("unsectionedCount").GetInt32());
+    }
+
     // ── Accepting ───────────────────────────────────────────────────────────
 
     [Fact]

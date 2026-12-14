@@ -51,10 +51,12 @@ export function PartyUploadsPage({
   const [searchParams] = useSearchParams();
   const partyId = searchParams.get('party');
   const { invalidateAuth } = useAuth();
-  const { t } = useI18n();
+  const { t, tn } = useI18n();
   const api = usePartyApi();
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
+  // What the last «Approve all» could not do, so the host can try the rest again.
+  const [approveAllFailed, setApproveAllFailed] = useState<{ done: number; failed: number } | null>(null);
 
   const load = useCallback(() => {
     if (!albumId) return;
@@ -91,6 +93,31 @@ export function PartyUploadsPage({
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) { invalidateAuth(); return; }
       setStatus({ kind: 'error', message: t('partyUploads.updateError') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // One approval per item: a failure on one does not stop the others, and the
+  // queue is ALWAYS re-read afterwards, because some may have gone through.
+  const handleApproveAll = async (items: PartyUploadItem[]) => {
+    if (!albumId || items.length === 0) return;
+    setBusy(true);
+    setApproveAllFailed(null);
+    let done = 0;
+    let failed = 0;
+    try {
+      for (const item of items) {
+        try {
+          await api.moderatePartyUpload(albumId, item.fileItemId, 'approve');
+          done += 1;
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 401) { invalidateAuth(); return; }
+          failed += 1;
+        }
+      }
+      if (failed > 0) setApproveAllFailed({ done, failed });
+      load();
     } finally {
       setBusy(false);
     }
@@ -148,7 +175,10 @@ export function PartyUploadsPage({
   }
 
   const { list } = status;
-  const pending = list.items.filter((i) => i.status === 'pending');
+  // Sent from the invitation BEFORE the party: their own list, first, with
+  // one button for all of them — the host usually says yes to the lot.
+  const preSent = list.items.filter((i) => i.status === 'pending' && i.isPreSubmission);
+  const pending = list.items.filter((i) => i.status === 'pending' && !i.isPreSubmission);
   const visible = list.items.filter((i) => i.status === 'approved');
   const removed = list.items.filter((i) =>
     i.status === 'hidden' || i.status === 'rejected' || i.status === 'removed_from_album');
@@ -166,6 +196,24 @@ export function PartyUploadsPage({
       </header>
 
       <div className="pw-panels">
+        {approveAllFailed && (
+          <Notice
+            tone="warn"
+            testId="party-uploads-approve-all-partial"
+            title={tn(approveAllFailed.failed, 'partyPreSubmit.approveAllPartial', {
+              done: approveAllFailed.done,
+              total: approveAllFailed.done + approveAllFailed.failed,
+            })}
+            // The retry takes only what is still waiting, as just re-read.
+            actions={preSent.length > 0 ? (
+              <Button disabled={busy} data-testid="party-uploads-approve-all-retry"
+                onClick={() => void handleApproveAll(preSent)}>
+                {t('common.retry')}
+              </Button>
+            ) : undefined}
+          />
+        )}
+
         {/* The rule lives WITH the queue it explains: this is the answer to
             "why are these waiting", so it is not a second copy of a switch
             kept somewhere else. */}
@@ -192,6 +240,47 @@ export function PartyUploadsPage({
             title={t('partyUploads.emptyTitle')}
             body={t('partyUploads.empty')}
           />
+        )}
+
+        {preSent.length > 0 && (
+          <Panel
+            title={t('partyPreSubmit.queueTitle')}
+            note={t('partyPreSubmit.queueNote')}
+            testId="party-uploads-presubmitted"
+            headingLevel={2}
+            aside={<Badge kind="warn">{t('party.photos.pending', { count: preSent.length })}</Badge>}
+            actions={(
+              <Button
+                tone="primary" disabled={busy} data-testid="party-uploads-approve-all"
+                onClick={() => void handleApproveAll(preSent)}
+              >
+                {t('partyPreSubmit.approveAll')}
+              </Button>
+            )}
+          >
+            <ul className="pw-mod-list">
+              {preSent.map((item) => (
+                <PartyUploadRow key={item.fileItemId} item={item} busy={busy}>
+                  <Button
+                    tone="primary"
+                    disabled={busy}
+                    aria-label={t('partyUploads.approveLabel', { name: item.name })}
+                    onClick={() => void handleModerate(item, 'approve')}
+                  >
+                    {t('partyUploads.approve')}
+                  </Button>
+                  <Button
+                    tone="danger"
+                    disabled={busy}
+                    aria-label={t('partyUploads.rejectLabel', { name: item.name })}
+                    onClick={() => void handleModerate(item, 'reject')}
+                  >
+                    {t('partyUploads.reject')}
+                  </Button>
+                </PartyUploadRow>
+              ))}
+            </ul>
+          </Panel>
         )}
 
         {pending.length > 0 && (
@@ -306,6 +395,16 @@ function PartyUploadRow({
           </span>
           <span aria-hidden> · </span>
           <span>{formatDate(item.uploadedAt)}</span>
+          {item.isPreSubmission && (
+            <>
+              <span aria-hidden> · </span>
+              <span data-testid="party-upload-presubmitted">
+                {item.invitationLabel
+                  ? t('partyPreSubmit.fromInvitation', { label: item.invitationLabel })
+                  : t('partyPreSubmit.fromLink')}
+              </span>
+            </>
+          )}
         </span>
       </span>
       <span className="pw-mod-actions">{children}</span>

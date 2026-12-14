@@ -116,6 +116,9 @@ export interface ListImagesQuery {
   // owner-private clustered-person ids with `includePeopleMode` ('all'|'any').
   // Any change resets cursor pagination (folded into the backend fingerprint).
   albumId?: string;
+  // A subalbum of `albumId` (or 'none'), so a visual search or a "similar"
+  // inside a subalbum stays inside it. Only meaningful with `albumId`.
+  section?: string;
   // Album MEMBERSHIP, not a specific album: 'assigned' = in at least one album,
   // 'unassigned' = in none, 'any' (or omitted) = no constraint. Combining
   // `albumId` with 'unassigned' is contradictory and the backend 400s.
@@ -166,6 +169,9 @@ export function listImages(
   }
   if (query.albumId !== undefined && query.albumId.length > 0) {
     params.set('albumId', query.albumId);
+    if (query.section !== undefined && query.section.length > 0) {
+      params.set('section', query.section);
+    }
   }
   if (query.albumMembership !== undefined && query.albumMembership !== 'any') {
     params.set('albumMembership', query.albumMembership);

@@ -160,6 +160,7 @@ function identityToImagesQuery(
     semanticQuery: photo.visualQuery.trim().length > 0 ? photo.visualQuery.trim() : undefined,
     semanticTopK: photo.semanticTopK > 0 ? photo.semanticTopK : undefined,
     albumId: source.kind === 'album' ? source.albumId : undefined,
+    section: source.kind === 'album' ? source.section ?? undefined : undefined,
     // Similarity alone is a physical restrict-set, so it keeps the workspace
     // timeline sort. A visual search instead retains server relevance order.
     sort: isSemanticActive(identity) ? undefined : identity.sort,
@@ -261,6 +262,8 @@ async function fetchPage(
         // would answer an album's visual search from the whole library — worse
         // than the absence it replaces, because the results would look right.
         albumId: source.kind === 'album' ? source.albumId : undefined,
+        // ...and to the subalbum open in it.
+        section: source.kind === 'album' ? source.section ?? undefined : undefined,
       }, signal);
     } catch (err) {
       // The AI profile / text tower is unavailable: an expected operational
