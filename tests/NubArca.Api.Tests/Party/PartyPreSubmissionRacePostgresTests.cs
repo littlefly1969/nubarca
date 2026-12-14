@@ -207,30 +207,6 @@ public sealed class PartyPreSubmissionRacePostgresTests : IAsyncLifetime
         Assert.Equal((0, 0), await CountsAsync());
     }
 
-    [SkippableFact]
-    public async Task The_Party_Wide_Guard_Holds_However_Many_Browsers_Arrive()
-    {
-        Skip.IfNot(_fixture.Available, "Docker is not available; integration test skipped.");
-        await using (var db = NewContext())
-        {
-            var now = DateTime.UtcNow;
-            for (var i = 0; i < PartyPreSubmissionLimits.MaxPendingPerParty; i++)
-            {
-                var file = NewFile(db, now);
-                db.PartyUploadItems.Add(new PartyUploadItem
-                {
-                    Id = Guid.NewGuid(), OwnerUserId = _ownerId, AlbumId = _albumId, PartyAlbumLinkId = _linkId,
-                    FileItemId = file, IsPreSubmission = true, Status = PartyUploadStatuses.Pending, UploadedAt = now,
-                });
-            }
-            await db.SaveChangesAsync();
-        }
-        await using var guest = NewContext();
-        var result = await SubmitAsync(guest, 1);
-        Assert.Equal(0, result.Accepted);
-        Assert.Equal(1, result.QuotaRejected);
-    }
-
     // --- the stand-in upload -------------------------------------------------
 
     private async Task<PartyPreSubmissionResultDto> SubmitAsync(

@@ -66,7 +66,6 @@ REQUIRED = {
     "A_Party_Starting_Waits_For_The_File_Being_Admitted_And_Then_Closes_The_Door",
     "A_Link_Revoked_During_A_Batch_Takes_Nothing_More",
     "A_Failure_Or_A_Cancellation_Between_Claim_And_Commit_Consumes_Nothing",
-    "The_Party_Wide_Guard_Holds_However_Many_Browsers_Arrive",
 }
 
 NS = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}

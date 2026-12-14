@@ -79,12 +79,14 @@ public static class PartyPreSubmissionLimits
 {
     public const int MaxPerGuest = 50;
 
-    // ABUSE GUARD for the party as a whole. The party's own link limits a
-    // BROWSER, not a person: anybody holding the QR can clear their cookies and
-    // get a fresh budget. Whatever that costs is bounded here: once this many
-    // sent-before media wait for the host, the door takes nothing more until
-    // the host has gone through them. Personal invitations count too.
-    public const int MaxPendingPerParty = 500;
+    // THE PARTY'S OWN LINK LIMITS A BROWSER, NOT A PERSON. Anybody holding
+    // the QR who clears their cookies gets a fresh budget; that is the agreed
+    // semantics of the generic link, like every other per-guest quota of it.
+    // What bounds it is what bounds every anonymous party upload: the per-IP
+    // "party-upload" rate limit, PartyUploadService's authoritative per-kind
+    // size caps and server-side media check, and approval — nothing sent
+    // before the party is shown anywhere until the host approves it. A
+    // party-wide cap would be a new product rule, not part of this one.
 
     // What the product calls the subalbum it makes. The host may rename it:
     // the party finds it by its system key, never by this name.
@@ -338,8 +340,8 @@ public sealed class PartyPreSubmissionService : IPartyPreSubmissionService
     //  2. Resolve the guest's door again from its token: revoked link or
     //     invitation, the party having started, the role losing contributions,
     //     a budget of 0 — all read now, not when the batch began.
-    //  3. The party-wide guard, then ONE statement that claims the guest's
-    //     slot against the CURRENT budget. It commits with the upload or rolls
+    //  3. ONE statement that claims the guest's slot against the CURRENT
+    //     budget. It commits with the upload or rolls
     //     back with it; there is nothing to refund.
     private async Task<bool> AdmitAsync(
         PartyPreSubmissionTarget target,
@@ -355,12 +357,6 @@ public sealed class PartyPreSubmissionService : IPartyPreSubmissionService
 
         var now = await current(cancellationToken);
         if (now is null || !SameDoor(target, now) || now.Max <= 0) return false;
-
-        var pending = await _db.PartyUploadItems.AsNoTracking()
-            .Where(u => u.AlbumId == target.AlbumId && u.IsPreSubmission && u.Status == PartyUploadStatuses.Pending)
-            .Where(u => _db.PartyAlbumLinks.Any(l => l.Id == u.PartyAlbumLinkId && l.PartyId == target.PartyId))
-            .CountAsync(cancellationToken);
-        if (pending >= PartyPreSubmissionLimits.MaxPendingPerParty) return false;
 
         // Table and column names are constants.
         var affected = await _db.Database.ExecuteSqlRawAsync(
