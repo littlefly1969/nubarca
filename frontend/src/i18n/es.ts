@@ -4675,6 +4675,32 @@ const es: Partial<Record<MessageKey, string>> = {
   'mail.origin.title': 'Origen del correo',
   'mail.origin.archive': 'Archivo',
   'mail.origin.attachment': 'Adjunto',
+
+  // Subalbums: album-local groups of photos.
+  'albumSections.label': 'Subálbumes',
+  'albumSections.all': 'Todas',
+  'albumSections.none': 'Sin subálbum',
+  'albumSections.add': '+ Subálbum',
+  'albumSections.newName': 'Nombre del subálbum',
+  'albumSections.create': 'Crear',
+  'albumSections.rename': 'Renombrar',
+  'albumSections.delete': 'Eliminar subálbum',
+  'albumSections.confirmDelete': '¿Eliminar el subálbum «{name}»? Las fotos se quedan en el álbum.',
+  'albumSections.deleted': 'Subálbum eliminado. Las fotos se quedan en el álbum.',
+  'albumSections.moveAction': 'Mover a subálbum',
+  'albumSections.noSection': 'Ningún subálbum',
+  'albumSections.newSection': 'Nuevo subálbum…',
+  'albumSections.move': 'Mover',
+  'albumSections.createAndMove': 'Crear y mover',
+  'albumSections.moved_one': '{count} foto movida a «{name}».',
+  'albumSections.moved_other': '{count} fotos movidas a «{name}».',
+  'albumSections.movedOut_one': '{count} foto sacada de los subálbumes.',
+  'albumSections.movedOut_other': '{count} fotos sacadas de los subálbumes.',
+  'albumSections.duplicate': 'Ya existe un subálbum con este nombre.',
+  'albumSections.tooMany': 'Este álbum ya tiene el número máximo de subálbumes.',
+  'albumSections.invalidName': 'El nombre debe tener entre 1 y 80 caracteres.',
+  'albumSections.forbidden': 'No puedes modificar los subálbumes de este álbum.',
+  'albumSections.error': 'No se pudo completar. Inténtalo de nuevo.',
 };
 
 export default es;

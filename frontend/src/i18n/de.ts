@@ -4675,6 +4675,32 @@ const de: Partial<Record<MessageKey, string>> = {
   'mail.origin.title': 'E-Mail-Herkunft',
   'mail.origin.archive': 'Archiv',
   'mail.origin.attachment': 'Anhang',
+
+  // Subalbums: album-local groups of photos.
+  'albumSections.label': 'Unteralben',
+  'albumSections.all': 'Alle',
+  'albumSections.none': 'Ohne Unteralbum',
+  'albumSections.add': '+ Unteralbum',
+  'albumSections.newName': 'Name des Unteralbums',
+  'albumSections.create': 'Erstellen',
+  'albumSections.rename': 'Umbenennen',
+  'albumSections.delete': 'Unteralbum löschen',
+  'albumSections.confirmDelete': 'Das Unteralbum „{name}“ löschen? Die Fotos bleiben im Album.',
+  'albumSections.deleted': 'Unteralbum gelöscht. Die Fotos bleiben im Album.',
+  'albumSections.moveAction': 'In Unteralbum verschieben',
+  'albumSections.noSection': 'Kein Unteralbum',
+  'albumSections.newSection': 'Neues Unteralbum…',
+  'albumSections.move': 'Verschieben',
+  'albumSections.createAndMove': 'Erstellen und verschieben',
+  'albumSections.moved_one': '{count} Foto nach „{name}“ verschoben.',
+  'albumSections.moved_other': '{count} Fotos nach „{name}“ verschoben.',
+  'albumSections.movedOut_one': '{count} Foto aus den Unteralben genommen.',
+  'albumSections.movedOut_other': '{count} Fotos aus den Unteralben genommen.',
+  'albumSections.duplicate': 'Ein Unteralbum mit diesem Namen gibt es bereits.',
+  'albumSections.tooMany': 'Dieses Album hat bereits die maximale Anzahl an Unteralben.',
+  'albumSections.invalidName': 'Der Name muss 1 bis 80 Zeichen lang sein.',
+  'albumSections.forbidden': 'Du kannst die Unteralben dieses Albums nicht ändern.',
+  'albumSections.error': 'Das hat nicht geklappt. Bitte erneut versuchen.',
 };
 
 export default de;

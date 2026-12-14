@@ -42,6 +42,8 @@ export function useSharedAlbumItems(
   albumId: string,
   kind: SharedAlbumItemKind,
   onAuthError: () => void,
+  // One subalbum's id, 'none', or null for the whole album.
+  section: string | null = null,
 ): SharedAlbumItemsState {
   const [items, setItems] = useState<SharedAlbumItem[]>([]);
   const [phase, setPhase] = useState<SharedItemsPhase>({ kind: 'loading' });
@@ -63,7 +65,7 @@ export function useSharedAlbumItems(
     setCursor(null);
     loadingMoreRef.current = false;
 
-    listSharedAlbumItems(albumId, { kind }, ctrl.signal)
+    listSharedAlbumItems(albumId, { kind, section }, ctrl.signal)
       .then((page) => {
         if (ctrl.signal.aborted) return;
         setItems(page.items);
@@ -80,13 +82,13 @@ export function useSharedAlbumItems(
       });
 
     return () => ctrl.abort();
-  }, [albumId, kind, reloadToken, onAuthError]);
+  }, [albumId, kind, section, reloadToken, onAuthError]);
 
   const loadMore = useCallback(() => {
     if (cursor === null || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
     setPhase({ kind: 'loadingMore' });
-    listSharedAlbumItems(albumId, { kind, cursor })
+    listSharedAlbumItems(albumId, { kind, cursor, section })
       .then((page) => {
         // Append by identity, never by trusting the page boundary: a keyset
         // cursor should not repeat, and if it ever does the wall must not show
@@ -107,7 +109,7 @@ export function useSharedAlbumItems(
         setPhase({ kind: err instanceof ApiError && err.status === 404 ? 'unavailable' : 'error' });
       })
       .finally(() => { loadingMoreRef.current = false; });
-  }, [albumId, kind, cursor, onAuthError]);
+  }, [albumId, kind, cursor, section, onAuthError]);
 
   const refresh = useCallback(() => setReloadToken((n) => n + 1), []);
 

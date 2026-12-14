@@ -31,6 +31,7 @@ const TEST_IDS: Record<MediaSelectionActionId, string> = {
   excluded: 'media-sel-excluded',
   trash: 'media-sel-trash',
   album: 'media-sel-album',
+  'album-section': 'media-sel-album-section',
   plates: 'media-sel-plates',
   lithophanes: 'media-sel-lithophanes',
   cutout: 'media-sel-cutout',

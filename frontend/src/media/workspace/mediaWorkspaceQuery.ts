@@ -48,6 +48,10 @@ export function filtersToUrlParams(identity: MediaWorkspaceIdentity): URLSearchP
   if (identity.source.kind === 'library' && common.albumMembership !== 'any') {
     sp.set('albumMembership', common.albumMembership);
   }
+  // The open subalbum: a reload lands on the same one.
+  if (identity.source.kind === 'album' && identity.source.section) {
+    sp.set('section', identity.source.section);
+  }
   if (identity.mediaKind === 'image') {
     if (photo.similarTo.length > 0) sp.set('similarTo', photo.similarTo);
     if (photo.includePeople.length > 0) {
@@ -94,8 +98,9 @@ export function identityFromUrlParams(
     filters.photo.excludePeople = excl ? excl.split(',').filter((x) => x.length > 0) : [];
     filters.photo.includePeopleMode = sp.get('includePeopleMode') === 'any' ? 'any' : 'all';
   }
+  const section = sp.get('section');
   return {
-    source,
+    source: source.kind === 'album' && section ? { ...source, section } : source,
     libraryScope: parseLibraryScope(sp.get('scope')),
     mediaKind: kind,
     filters,

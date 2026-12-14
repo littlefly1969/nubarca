@@ -5060,6 +5060,32 @@ const it = {
   'mail.origin.title': 'Origine email',
   'mail.origin.archive': 'Archivio',
   'mail.origin.attachment': 'Allegato',
+
+  // Subalbums: album-local groups of photos.
+  'albumSections.label': 'Sottoalbum',
+  'albumSections.all': 'Tutte',
+  'albumSections.none': 'Senza sottoalbum',
+  'albumSections.add': '+ Sottoalbum',
+  'albumSections.newName': 'Nome del sottoalbum',
+  'albumSections.create': 'Crea',
+  'albumSections.rename': 'Rinomina',
+  'albumSections.delete': 'Elimina sottoalbum',
+  'albumSections.confirmDelete': 'Eliminare il sottoalbum «{name}»? Le foto restano nell\'album.',
+  'albumSections.deleted': 'Sottoalbum eliminato. Le foto restano nell\'album.',
+  'albumSections.moveAction': 'Sposta in sottoalbum',
+  'albumSections.noSection': 'Nessun sottoalbum',
+  'albumSections.newSection': 'Nuovo sottoalbum…',
+  'albumSections.move': 'Sposta',
+  'albumSections.createAndMove': 'Crea e sposta',
+  'albumSections.moved_one': '{count} foto spostata in «{name}».',
+  'albumSections.moved_other': '{count} foto spostate in «{name}».',
+  'albumSections.movedOut_one': '{count} foto tolta dai sottoalbum.',
+  'albumSections.movedOut_other': '{count} foto tolte dai sottoalbum.',
+  'albumSections.duplicate': 'Esiste già un sottoalbum con questo nome.',
+  'albumSections.tooMany': 'Questo album ha già il numero massimo di sottoalbum.',
+  'albumSections.invalidName': 'Il nome deve avere da 1 a 80 caratteri.',
+  'albumSections.forbidden': 'Non puoi modificare i sottoalbum di questo album.',
+  'albumSections.error': 'Operazione non riuscita. Riprova.',
 } as const;
 
 export type MessageKey = keyof typeof it;

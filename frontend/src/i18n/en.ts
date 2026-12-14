@@ -5016,6 +5016,32 @@ const en: Partial<Record<MessageKey, string>> = {
   'mail.origin.title': 'Email origin',
   'mail.origin.archive': 'Archive',
   'mail.origin.attachment': 'Attachment',
+
+  // Subalbums: album-local groups of photos.
+  'albumSections.label': 'Subalbums',
+  'albumSections.all': 'All',
+  'albumSections.none': 'No subalbum',
+  'albumSections.add': '+ Subalbum',
+  'albumSections.newName': 'Subalbum name',
+  'albumSections.create': 'Create',
+  'albumSections.rename': 'Rename',
+  'albumSections.delete': 'Delete subalbum',
+  'albumSections.confirmDelete': 'Delete the subalbum “{name}”? The photos stay in the album.',
+  'albumSections.deleted': 'Subalbum deleted. The photos stay in the album.',
+  'albumSections.moveAction': 'Move to subalbum',
+  'albumSections.noSection': 'No subalbum',
+  'albumSections.newSection': 'New subalbum…',
+  'albumSections.move': 'Move',
+  'albumSections.createAndMove': 'Create and move',
+  'albumSections.moved_one': '{count} photo moved to “{name}”.',
+  'albumSections.moved_other': '{count} photos moved to “{name}”.',
+  'albumSections.movedOut_one': '{count} photo taken out of its subalbum.',
+  'albumSections.movedOut_other': '{count} photos taken out of their subalbums.',
+  'albumSections.duplicate': 'A subalbum with this name already exists.',
+  'albumSections.tooMany': 'This album already has the maximum number of subalbums.',
+  'albumSections.invalidName': 'The name must be 1 to 80 characters long.',
+  'albumSections.forbidden': 'You cannot change this album\'s subalbums.',
+  'albumSections.error': 'Something went wrong. Try again.',
 };
 
 export default en;

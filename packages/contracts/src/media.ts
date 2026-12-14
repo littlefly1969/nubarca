@@ -111,6 +111,8 @@ export interface ListMediaQuery {
   minHeight?: number;
   codec?: string;
   hasAudio?: boolean;
+  // ---- album-only: one subalbum's id, or 'none' for the photos in no subalbum ----
+  section?: string;
 }
 
 /**
@@ -150,6 +152,7 @@ export function mediaQueryToParams(query: ListMediaQuery): QueryParams {
   b.setNumber('minHeight', query.minHeight);
   b.setOptional('codec', query.codec);
   b.setBool('hasAudio', query.hasAudio);
+  b.setOptional('section', query.section);
   return b.build();
 }
 

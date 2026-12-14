@@ -205,6 +205,8 @@ export interface SharedAlbumItemsQuery {
   kind?: SharedAlbumItemKind;
   cursor?: string | null;
   limit?: number;
+  /** One subalbum's id, or 'none' for the photos in no subalbum; absent = the whole album. */
+  section?: string | null;
 }
 
 /**
@@ -235,6 +237,7 @@ export function sharedAlbumItemsQueryToParams(query: SharedAlbumItemsQuery): Que
   if (query.kind !== undefined && query.kind !== 'all') b.set('kind', query.kind);
   b.setOptional('cursor', query.cursor);
   b.setNumber('limit', query.limit);
+  b.setOptional('section', query.section);
   return b.build();
 }
 

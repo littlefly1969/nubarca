@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
   ApiError,
   withdrawSharedAlbumContribution,
@@ -51,17 +51,23 @@ interface Props {
   onNotice(message: string): void;
   // The album's cover and version, for a curator's «Set as album cover».
   cover?: { state: AlbumCoverState; onChange(next: AlbumCoverState): void };
+  // The open subalbum: its id, 'none', or null for the whole album.
+  section?: string | null;
+  // «Move to subalbum» for the picks, supplied only to a curator. `done` closes
+  // the chooser; a message means photos moved.
+  renderSectionMove?(fileItemIds: string[], done: (message: string | null) => void): ReactNode;
 }
 
 export function SharedAlbumBrowser({
-  albumId, albumName, capabilities, onItemsChanged, onNotice, cover,
+  albumId, albumName, capabilities, onItemsChanged, onNotice, cover, section = null, renderSectionMove,
 }: Props) {
   const { t, tn } = useI18n();
   const { invalidateAuth } = useAuth();
   const [kind, setKind] = useState<SharedAlbumItemKind>('all');
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
-  const wall = useSharedAlbumItems(albumId, kind, invalidateAuth);
+  const wall = useSharedAlbumItems(albumId, kind, invalidateAuth, section);
+  const [sectionMoveIds, setSectionMoveIds] = useState<string[] | null>(null);
   const { items } = wall;
 
   const { store: picks, snapshot: picked } = useSharedAlbumSelection(albumId, {
@@ -357,6 +363,17 @@ export function SharedAlbumBrowser({
               {tn(withdrawable.length, 'sharedAlbum.withdrawSelected')}
             </button>
           )}
+          {renderSectionMove && (
+            <button
+              type="button"
+              className="row-action"
+              data-testid="shared-sel-section"
+              disabled={withdrawing}
+              onClick={() => setSectionMoveIds([...picked.ids])}
+            >
+              {t('albumSections.moveAction')}
+            </button>
+          )}
           <button
             type="button"
             className="row-action"
@@ -368,6 +385,14 @@ export function SharedAlbumBrowser({
           </button>
         </div>
       )}
+
+      {sectionMoveIds !== null && renderSectionMove?.(sectionMoveIds, (message) => {
+        setSectionMoveIds(null);
+        if (message === null) return;
+        picks.clear();
+        wall.refresh();
+        onNotice(message);
+      })}
 
       {openIndex !== null && viewerItems[openIndex] !== undefined && (
         <MediaViewer
