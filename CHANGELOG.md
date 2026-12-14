@@ -4,6 +4,12 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.27 — 2026-12-14
+
+- Subalbums: an album can be divided into any number of subalbums (Natale, Capodanno, …). A subalbum belongs to its album, never to the library: it is not a tag, it never appears in global search, and it has no link, QR or permission of its own — whoever sees the album sees its subalbums. Within one album a photo sits in at most one subalbum, like a folder; deleting a subalbum deletes no photo. The album page shows a row of subalbum chips (plus "Senza sottoalbum") and the multi-select menu gains "Sposta in sottoalbum"; editors curate, viewers only filter. Shared albums filter the same way.
+- Party photos sent before the party: the host chooses how many photos/videos each guest may send from the invitation (0 = off, at most 50), through both the personal invitation and the generic link. Everything sent lands in the album's system subalbum "Inviate prima della festa" and always waits for approval, in its own simple list with "Approva tutte". The budget is claimed atomically per guest (or per invitation group) and refunded when an upload fails.
+- Party slideshow source: during the party the regia picks what the slideshow plays: photos sent before, photos of the party, or both alternated in proportion to how many there are of each (50 against 1 is not 1:1). The order is computed by the server, so web and TV follow it without an app update.
+
 ## 0.4.26 — 2026-12-09
 
 - Lithophane engine versions: projects, pixel maps and checkpoint strips now record the engine that drew them. A generation resumed across an update discards checkpoints of another engine (keeping the map only when provably identical) instead of joining strips of two engines; finished STLs are never touched. History and saved previews show the STL's real size and triangle count, and an older project's preview says it is indicative. New STLs name their engine in the header, and a pinned fingerprint test forces a new engine number for any future geometry change.
