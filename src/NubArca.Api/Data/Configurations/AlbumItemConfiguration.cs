@@ -53,6 +53,15 @@ public class AlbumItemConfiguration : IEntityTypeConfiguration<AlbumItem>
             .HasForeignKey(ai => ai.AddedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Subalbum membership. Deleting a subalbum returns its photographs to
+        // the album with no subalbum; it never removes them from the album.
+        builder.HasIndex(ai => new { ai.AlbumId, ai.SectionId })
+            .HasDatabaseName("ix_album_items_album_section");
+        builder.HasOne<AlbumSection>()
+            .WithMany()
+            .HasForeignKey(ai => ai.SectionId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         builder.HasOne<Album>()
             .WithMany()
             .HasForeignKey(ai => ai.AlbumId)

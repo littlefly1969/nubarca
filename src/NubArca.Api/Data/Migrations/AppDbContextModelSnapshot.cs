@@ -2093,6 +2093,9 @@ namespace NubArca.Api.Data.Migrations
                         .HasColumnType("bigint")
                         .HasDefaultValue(0L);
 
+                    b.Property<Guid?>("SectionId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer");
 
@@ -2104,8 +2107,13 @@ namespace NubArca.Api.Data.Migrations
 
                     b.HasIndex("FileItemId");
 
+                    b.HasIndex("SectionId");
+
                     b.HasIndex("AlbumId", "AddedByUserId")
                         .HasDatabaseName("ix_album_items_album_added_by");
+
+                    b.HasIndex("AlbumId", "SectionId")
+                        .HasDatabaseName("ix_album_items_album_section");
 
                     b.HasIndex("AlbumId", "SortOrder")
                         .HasDatabaseName("ix_album_items_album_sort_order");
@@ -2180,6 +2188,46 @@ namespace NubArca.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_album_memberships_state", "\"State\" IN ('pending', 'accepted', 'declined', 'revoked')");
                         });
+                });
+
+            modelBuilder.Entity("NubArca.Api.Domain.AlbumSection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AlbumId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SystemKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlbumId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_album_sections_album_name");
+
+                    b.HasIndex("AlbumId", "SystemKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_album_sections_album_system_key")
+                        .HasFilter("\"SystemKey\" IS NOT NULL");
+
+                    b.ToTable("album_sections", (string)null);
                 });
 
             modelBuilder.Entity("NubArca.Api.Domain.AlbumShareChallenge", b =>
@@ -4471,6 +4519,11 @@ namespace NubArca.Api.Data.Migrations
                     b.Property<int>("MaxPhotoUploadsPerParticipant")
                         .HasColumnType("integer");
 
+                    b.Property<int>("MaxPreSubmissionsPerGuest")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("MaxVideoSlideSeconds")
                         .HasColumnType("integer");
 
@@ -4518,6 +4571,13 @@ namespace NubArca.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
+
+                    b.Property<string>("SlideshowSource")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("mixed");
 
                     b.Property<string>("TokenHash")
                         .IsRequired()
@@ -5776,6 +5836,11 @@ namespace NubArca.Api.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<int>("PreSubmissionCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<string>("RecipientEmail")
                         .IsRequired()
                         .HasMaxLength(254)
@@ -5946,6 +6011,11 @@ namespace NubArca.Api.Data.Migrations
                     b.Property<Guid>("PartyAlbumLinkId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("PreSubmissionCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime?>("RetiredAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -6092,6 +6162,11 @@ namespace NubArca.Api.Data.Migrations
                     b.Property<Guid>("FileItemId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("IsPreSubmission")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTime?>("ModeratedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -6102,6 +6177,9 @@ namespace NubArca.Api.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("PartyAlbumLinkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PartyInvitationGroupId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("PartyParticipantId")
@@ -6122,6 +6200,9 @@ namespace NubArca.Api.Data.Migrations
                     b.HasIndex("FileItemId")
                         .IsUnique()
                         .HasDatabaseName("ux_party_upload_items_file_item");
+
+                    b.HasIndex("PartyInvitationGroupId")
+                        .HasDatabaseName("ix_party_upload_items_invitation_group");
 
                     b.HasIndex("PartyParticipantId");
 
@@ -8656,6 +8737,11 @@ namespace NubArca.Api.Data.Migrations
                         .HasForeignKey("FileItemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("NubArca.Api.Domain.AlbumSection", null)
+                        .WithMany()
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("NubArca.Api.Domain.AlbumMembership", b =>
@@ -8675,6 +8761,15 @@ namespace NubArca.Api.Data.Migrations
                     b.HasOne("NubArca.Api.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("MemberUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NubArca.Api.Domain.AlbumSection", b =>
+                {
+                    b.HasOne("NubArca.Api.Domain.Album", null)
+                        .WithMany()
+                        .HasForeignKey("AlbumId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

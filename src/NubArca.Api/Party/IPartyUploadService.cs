@@ -47,5 +47,17 @@ public interface IPartyUploadService
         Guid? participantId = null,
         int maxPhotos = 0,
         int maxVideos = 0,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        PartyPreSubmission? preSubmission = null);
 }
+
+/// <summary>
+/// An upload sent from the invitation BEFORE the party. It lands in the
+/// party's "sent before" subalbum (<paramref name="SectionId"/>), always
+/// pending, never against the live photo/video quotas (the caller has already
+/// claimed its own pre-party slot), and records who sent it.
+/// </summary>
+public sealed record PartyPreSubmission(
+    Guid SectionId,
+    Guid? ParticipantId,
+    Guid? InvitationGroupId);

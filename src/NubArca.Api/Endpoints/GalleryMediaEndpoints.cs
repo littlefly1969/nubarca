@@ -718,15 +718,20 @@ public static class GalleryMediaEndpoints
             [FromQuery] int? minHeight,
             [FromQuery] string? codec,
             [FromQuery] bool? hasAudio,
+            [FromQuery] string? section,
             HttpContext httpContext,
             [FromServices] NubArca.Api.Media.IMediaCollectionQueryService media,
             CancellationToken cancellationToken) =>
         {
             var ownerUserId = httpContext.GetCurrentUserId()!.Value;
+            if (!NubArca.Api.Media.AlbumSectionSelector.TryParse(section, out var sectionSelector))
+            {
+                return Results.BadRequest(new { error = "'section' must be 'none' or a subalbum id." });
+            }
             // Album membership is meaningless inside a specific album, so it is not a
             // parameter here (the service also rejects it defensively).
             if (!NubArca.Api.Media.MediaCollectionQueryBinder.TryBind(
-                new NubArca.Api.Media.MediaCollectionSource.Album(albumId),
+                new NubArca.Api.Media.MediaCollectionSource.Album(albumId, sectionSelector),
                 limit, cursor, scope, kind, q, favorite, minRating, dateTakenFrom, dateTakenTo,
                 albumMembership: null, sort, direction, hasGps, collapseDuplicates, similarTo,
                 includePeople, excludePeople, includePeopleMode,

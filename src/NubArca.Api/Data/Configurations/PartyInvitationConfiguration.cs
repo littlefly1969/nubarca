@@ -36,6 +36,7 @@ public sealed class PartyInvitationGroupConfiguration : IEntityTypeConfiguration
         builder.Property(g => g.SearchText).IsRequired().HasColumnType("text").HasDefaultValue(string.Empty);
         builder.Property(g => g.TokenHash).IsRequired().HasMaxLength(64);
         builder.Property(g => g.Version).HasDefaultValue(1);
+        builder.Property(g => g.PreSubmissionCount).HasDefaultValue(0);
         builder.Property(g => g.CapabilityIssuedAt).HasColumnType("timestamp with time zone");
         builder.Property(g => g.CreatedAt).HasColumnType("timestamp with time zone");
         builder.Property(g => g.UpdatedAt).HasColumnType("timestamp with time zone");

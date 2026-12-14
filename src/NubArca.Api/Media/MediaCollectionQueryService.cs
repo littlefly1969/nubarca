@@ -155,6 +155,8 @@ public sealed partial class MediaCollectionQueryService : IMediaCollectionQueryS
             DateTakenFrom = c.DateTakenFrom,
             DateTakenTo = c.DateTakenTo,
             AlbumId = albumId,
+            AlbumSectionId = (query.Source as MediaCollectionSource.Album)?.Section?.SectionId,
+            AlbumUnsectioned = query.Source is MediaCollectionSource.Album { Section: { SectionId: null } },
             MediaListId = (query.Source as MediaCollectionSource.List)?.ListId,
             AlbumMembership = query.Source is MediaCollectionSource.Album
                 ? AlbumMembershipFilter.Any

@@ -65,7 +65,9 @@ public sealed record AlbumPartyStatusDto(
 public sealed record PartyLinkUrls(
     string ViewUrl,
     string? UploadUrl,
-    PartySlideshowTimingDto? Slideshow = null);
+    PartySlideshowTimingDto? Slideshow = null,
+    // What the regia chose the slideshow to play (PartySlideshowSources).
+    string SlideshowSource = NubArca.Api.Domain.PartySlideshowSources.Mixed);
 
 // TV-facing slideshow timing for an active party link. Seconds, not
 // milliseconds, matching the owner-facing contract.
@@ -358,7 +360,11 @@ public sealed record PartyUploadItemDto(
     string Status,    // "approved" | "pending" | "hidden" | "rejected" | "removed_from_album"
     string ThumbnailUrl,
     DateTime UploadedAt,
-    DateTime? ModeratedAt);
+    DateTime? ModeratedAt,
+    // Sent from the invitation before the party, and — for a personal
+    // invitation — the invitation's own label (owner-private).
+    bool IsPreSubmission = false,
+    string? InvitationLabel = null);
 
 public sealed record PartyUploadListDto(
     Guid AlbumId,

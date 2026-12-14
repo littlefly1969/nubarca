@@ -721,11 +721,16 @@ public static class AlbumSharingEndpoints
             [FromQuery] string? kind,
             [FromQuery] string? cursor,
             [FromQuery] int? limit,
+            [FromQuery] string? section,
             HttpContext httpContext,
             [FromServices] IAlbumAccessResolver access,
             [FromServices] IAlbumSharingService sharing,
             CancellationToken cancellationToken) =>
         {
+            if (!NubArca.Api.Media.AlbumSectionSelector.TryParse(section, out var sectionSelector))
+            {
+                return Results.BadRequest(new { error = "'section' must be 'none' or a subalbum id." });
+            }
             var actorUserId = httpContext.GetCurrentUserId()!.Value;
             var grant = await access.ResolveAsync(albumId, actorUserId, cancellationToken);
             if (grant is null)
@@ -743,7 +748,7 @@ public static class AlbumSharingEndpoints
 
             var page = await sharing.ListSharedItemsAsync(
                 grant,
-                new SharedAlbumItemQuery(normalizedKind, cursor, effectiveLimit),
+                new SharedAlbumItemQuery(normalizedKind, cursor, effectiveLimit, sectionSelector),
                 cancellationToken);
             if (page is null)
             {

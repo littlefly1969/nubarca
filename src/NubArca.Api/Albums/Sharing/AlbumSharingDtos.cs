@@ -327,7 +327,8 @@ public static class SharedAlbumItemKinds
 
 // One request for a page of a shared album's items. `Limit` is already clamped
 // by the endpoint — the service does not re-interpret it.
-public sealed record SharedAlbumItemQuery(string Kind, string? Cursor, int Limit)
+// `Section` narrows to one subalbum, or to the photographs in none.
+public sealed record SharedAlbumItemQuery(string Kind, string? Cursor, int Limit, NubArca.Api.Media.AlbumSectionSelector? Section = null)
 {
     public const int DefaultLimit = 120;
     public const int MaxLimit = 500;

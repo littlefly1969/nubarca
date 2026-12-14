@@ -1662,8 +1662,21 @@ public sealed partial class FileItemService : IFileItemService
         // impossible even if a foreign albumId slipped through.
         if (filters.AlbumId is Guid albumId)
         {
-            query = query.Where(f =>
-                _db.AlbumItems.Any(ai => ai.AlbumId == albumId && ai.FileItemId == f.Id));
+            if (filters.AlbumSectionId is Guid sectionId)
+            {
+                query = query.Where(f => _db.AlbumItems.Any(ai =>
+                    ai.AlbumId == albumId && ai.FileItemId == f.Id && ai.SectionId == sectionId));
+            }
+            else if (filters.AlbumUnsectioned)
+            {
+                query = query.Where(f => _db.AlbumItems.Any(ai =>
+                    ai.AlbumId == albumId && ai.FileItemId == f.Id && ai.SectionId == null));
+            }
+            else
+            {
+                query = query.Where(f =>
+                    _db.AlbumItems.Any(ai => ai.AlbumId == albumId && ai.FileItemId == f.Id));
+            }
         }
 
         // Owner media list constraint: same EXISTS shape as the album one.

@@ -87,8 +87,16 @@ public sealed class PartyUploadService : IPartyUploadService
         Guid? participantId = null,
         int maxPhotos = 0,
         int maxVideos = 0,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PartyPreSubmission? preSubmission = null)
     {
+        if (preSubmission is not null)
+        {
+            // Sent before the party: always for the host to approve, and its
+            // budget is the pre-party one the caller already claimed.
+            requireApproval = true;
+            participantId = null;
+        }
         // Cheap pre-gate: the client-declared type must be an allowed image OR an
         // allowed video. This is NOT authoritative (client MIME is untrusted) —
         // it only avoids ingesting bytes that cannot possibly be wanted. The
@@ -224,6 +232,13 @@ public sealed class PartyUploadService : IPartyUploadService
                 return PartyUploadOutcome.Failed;
             }
 
+            if (preSubmission is not null)
+            {
+                await _db.AlbumItems
+                    .Where(ai => ai.AlbumId == albumId && ai.FileItemId == created.Id)
+                    .ExecuteUpdateAsync(u => u.SetProperty(ai => ai.SectionId, preSubmission.SectionId), cancellationToken);
+            }
+
             // Record the moderation state for this guest upload. Pending
             // (invisible) when the album requires approval, else approved
             // (immediately visible — the default). This is a VISIBILITY control
@@ -249,7 +264,9 @@ public sealed class PartyUploadService : IPartyUploadService
                     OwnerUserId = ownerUserId,
                     AlbumId = albumId,
                     PartyAlbumLinkId = partyAlbumLinkId,
-                    PartyParticipantId = participantId,
+                    PartyParticipantId = participantId ?? preSubmission?.ParticipantId,
+                    IsPreSubmission = preSubmission is not null,
+                    PartyInvitationGroupId = preSubmission?.InvitationGroupId,
                     FileItemId = created.Id,
                     Status = requireApproval
                         ? PartyUploadStatuses.Pending

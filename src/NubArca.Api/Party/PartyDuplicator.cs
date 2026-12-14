@@ -343,6 +343,7 @@ public sealed class PartyDuplicator : IPartyDuplicator
                     MaxVideoUploadsPerParticipant = sourceLink.MaxVideoUploadsPerParticipant,
                     MaxMessagesPerParticipant = sourceLink.MaxMessagesPerParticipant,
                     MaxGuestbookEntriesPerParticipant = sourceLink.MaxGuestbookEntriesPerParticipant,
+                    MaxPreSubmissionsPerGuest = sourceLink.MaxPreSubmissionsPerGuest,
                     GameEnabled = sourceLink.GameEnabled,
                     PriorityVotingEnabled = sourceLink.PriorityVotingEnabled,
                     MinChallengeIntervalSeconds = sourceLink.MinChallengeIntervalSeconds,
