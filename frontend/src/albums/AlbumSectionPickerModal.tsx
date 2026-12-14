@@ -112,7 +112,8 @@ export function AlbumSectionPickerModal({ albumId, sections, fileItemIds, onClos
     >
       <div className="album-picker">
         <ul className="album-picker-list">
-          {sections.map((s) => destination(s.id, s.name, s.itemCount))}
+          {/* The product's own subalbum is filled by the product (the server refuses a move into it). */}
+          {sections.filter((s) => !s.isSystem).map((s) => destination(s.id, s.name, s.itemCount))}
           {destination(NONE, t('albumSections.noSection'), null)}
         </ul>
         <div className="album-picker-create">

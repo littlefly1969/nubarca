@@ -67,7 +67,9 @@ public sealed record PartyLinkUrls(
     string? UploadUrl,
     PartySlideshowTimingDto? Slideshow = null,
     // What the regia chose the slideshow to play (PartySlideshowSources).
-    string SlideshowSource = NubArca.Api.Domain.PartySlideshowSources.Mixed);
+    string SlideshowSource = NubArca.Api.Domain.PartySlideshowSources.Mixed,
+    // The party this link belongs to: "sent before" is a party's provenance.
+    Guid? PartyId = null);
 
 // TV-facing slideshow timing for an active party link. Seconds, not
 // milliseconds, matching the owner-facing contract.

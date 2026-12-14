@@ -217,6 +217,8 @@ export interface SearchSemanticMediaQuery {
    * presented as a right one.
    */
   albumId?: string;
+  /** A subalbum of `albumId` (or `'none'`): physical too, applied before ranking. */
+  section?: string;
 }
 
 export function semanticMediaQueryToParams(query: SearchSemanticMediaQuery): QueryParams {
@@ -233,6 +235,7 @@ export function semanticMediaQueryToParams(query: SearchSemanticMediaQuery): Que
     b.set('albumMembership', query.albumMembership);
   }
   b.setOptional('albumId', query.albumId);
+  b.setOptional('section', query.section);
   return b.build();
 }
 

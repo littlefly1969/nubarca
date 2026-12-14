@@ -151,6 +151,51 @@ public sealed class AlbumSectionTests : IDisposable
     }
 
     [Fact]
+    public async Task The_Database_Refuses_A_Membership_In_Another_Albums_Subalbum()
+    {
+        var (owner, client) = await _factory.CreateAuthenticatedClientAsync();
+        var a = await UploadAsync(owner, "a.jpg");
+        var first = await CreateAlbumWithAsync(owner, a);
+        var second = await CreateAlbumWithAsync(owner);
+        var foreign = await CreateSectionAsync(client, second, "Altrove");
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON");
+        await Assert.ThrowsAnyAsync<Exception>(() => db.AlbumItems
+            .Where(ai => ai.AlbumId == first && ai.FileItemId == a)
+            .ExecuteUpdateAsync(u => u.SetProperty(ai => ai.SectionId, foreign.Id)));
+    }
+
+    [Fact]
+    public async Task Visual_Search_And_Similar_Stay_Inside_The_Open_Subalbum()
+    {
+        var (owner, client) = await _factory.CreateAuthenticatedClientAsync();
+        var a = await UploadAsync(owner, "a.jpg");
+        var b = await UploadAsync(owner, "b.jpg");
+        var albumId = await CreateAlbumWithAsync(owner, a, b);
+        var natale = await CreateSectionAsync(client, albumId, "Natale");
+        (await client.PostAsJsonAsync($"/api/albums/{albumId}/sections/assign",
+            new { sectionId = natale.Id, fileItemIds = new[] { a } })).EnsureSuccessStatusCode();
+
+        // The images path (used by visual search and "similar") narrows like the wall.
+        var inside = await client.GetFromJsonAsync<System.Text.Json.JsonElement>(
+            $"/api/images?albumId={albumId}&section={natale.Id}");
+        var ids = inside.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ToArray();
+        Assert.Equal(new[] { a }, ids);
+        var none = await client.GetFromJsonAsync<System.Text.Json.JsonElement>(
+            $"/api/images?albumId={albumId}&section=none");
+        Assert.Equal(new[] { b },
+            none.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ToArray());
+
+        // A subalbum means nothing without its album.
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.GetAsync($"/api/images?section={natale.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await client.GetAsync($"/api/media/semantic?q=neve&section={natale.Id}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Deleting_A_Subalbum_Keeps_Its_Photographs_In_The_Album()
     {
         var (owner, client) = await _factory.CreateAuthenticatedClientAsync();

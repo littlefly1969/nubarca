@@ -108,6 +108,7 @@ public static class AlbumSectionEndpoints
         AlbumSectionOutcome.Invalid => Results.BadRequest(new { error = result.Error ?? "invalid" }),
         AlbumSectionOutcome.DuplicateName => Results.Conflict(new { error = "duplicate_name" }),
         AlbumSectionOutcome.TooMany => Results.Conflict(new { error = "too_many_sections" }),
+        AlbumSectionOutcome.SystemSection => Results.Conflict(new { error = "system_section" }),
         _ => Results.NotFound(),
     };
 }

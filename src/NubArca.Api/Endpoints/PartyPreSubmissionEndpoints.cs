@@ -70,7 +70,11 @@ public static class PartyPreSubmissionEndpoints
             var target = await presubmissions.ResolveForLinkAsync(access, participant, cancellationToken);
             if (target is null || participant is null) return Results.NotFound();
 
-            var result = await presubmissions.SubmitAsync(target, files, cancellationToken);
+            var result = await presubmissions.SubmitAsync(target, files, async ct =>
+            {
+                var now = await party.ResolvePublicAsync(token, ct);
+                return now is null ? null : await presubmissions.ResolveForLinkAsync(now, participant, ct);
+            }, cancellationToken);
             await AuditAsync(audit, httpContext, access.MainAlbumId, result, cancellationToken);
             return Results.Ok(result);
         }).WithName("SubmitPartyPreSubmissions").RequireRateLimiting(PartyUploadRateLimitPolicy).DisableAntiforgery();
@@ -108,7 +112,11 @@ public static class PartyPreSubmissionEndpoints
             var files = await ReadFilesAsync(httpContext, cancellationToken);
             if (files is null) return Results.BadRequest(new { error = "no_files" });
 
-            var result = await presubmissions.SubmitAsync(target, files, cancellationToken);
+            var result = await presubmissions.SubmitAsync(target, files, async ct =>
+            {
+                var now = await rsvp.ResolveAsync(token, ct);
+                return now is null ? null : await presubmissions.ResolveForInvitationAsync(now, ct);
+            }, cancellationToken);
             await AuditAsync(audit, httpContext, target.AlbumId, result, cancellationToken);
             return Results.Ok(result);
         }).WithName("SubmitPartyInvitationPreSubmissions").RequireRateLimiting(PartyUploadRateLimitPolicy).DisableAntiforgery();

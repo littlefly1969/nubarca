@@ -31,6 +31,8 @@ public enum AlbumSectionOutcome
     Invalid,
     DuplicateName,
     TooMany,
+    // The product's own subalbum is filled by the product, never by a move.
+    SystemSection,
 }
 
 public sealed record AlbumSectionResult<T>(AlbumSectionOutcome Outcome, T? Value = default, string? Error = null);
@@ -105,6 +107,14 @@ public sealed class AlbumSectionService : IAlbumSectionService
             CanCurate(grant)));
     }
 
+    // EVERY WRITE to an album's subalbums runs in one transaction that first
+    // takes the album's row lock (LockAlbumAsync). Writers of one album are
+    // therefore serialized — the name check, the count limit, a move and a
+    // delete each see a settled list — while other albums are untouched. The
+    // database backs the two rules that matter most on its own as well: the
+    // case-folded unique name and the composite key that keeps a membership
+    // inside its album.
+
     public async Task<AlbumSectionResult<AlbumSectionDto>> CreateAsync(
         Guid albumId, Guid actorUserId, string? name, CancellationToken cancellationToken = default)
     {
@@ -112,33 +122,33 @@ public sealed class AlbumSectionService : IAlbumSectionService
         if (denied is not null) return new(denied.Value);
         if (Normalize(name) is not string normalized) return new(AlbumSectionOutcome.Invalid, Error: "invalid_name");
 
-        var existing = await _db.AlbumSections.Where(s => s.AlbumId == albumId)
-            .Select(s => new { s.Name, s.SortOrder }).ToListAsync(cancellationToken);
-        if (existing.Count >= AlbumSectionLimits.MaxSectionsPerAlbum) return new(AlbumSectionOutcome.TooMany);
-        if (existing.Any(s => SameName(s.Name, normalized))) return new(AlbumSectionOutcome.DuplicateName);
+        return await LockedAsync(_db, albumId, async () =>
+        {
+            var existing = await _db.AlbumSections.AsNoTracking().Where(s => s.AlbumId == albumId)
+                .Select(s => new { s.NameKey, s.SortOrder, s.SystemKey }).ToListAsync(cancellationToken);
+            // The limit is the host's own subalbums; the product's do not use it up.
+            if (existing.Count(s => s.SystemKey == null) >= AlbumSectionLimits.MaxSectionsPerAlbum)
+                return new AlbumSectionResult<AlbumSectionDto>(AlbumSectionOutcome.TooMany);
+            var key = NameKeyOf(normalized);
+            if (existing.Any(s => s.NameKey == key))
+                return new AlbumSectionResult<AlbumSectionDto>(AlbumSectionOutcome.DuplicateName);
 
-        var now = _clock.GetUtcNow().UtcDateTime;
-        var section = new AlbumSection
-        {
-            Id = Guid.NewGuid(),
-            AlbumId = albumId,
-            Name = normalized,
-            SortOrder = existing.Count == 0 ? 1 : existing.Max(s => s.SortOrder) + 1,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
-        _db.AlbumSections.Add(section);
-        try
-        {
+            var now = _clock.GetUtcNow().UtcDateTime;
+            var section = new AlbumSection
+            {
+                Id = Guid.NewGuid(),
+                AlbumId = albumId,
+                Name = normalized,
+                NameKey = key,
+                SortOrder = existing.Count == 0 ? 1 : existing.Max(s => s.SortOrder) + 1,
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            _db.AlbumSections.Add(section);
             await _db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException)
-        {
-            // A concurrent create of the same name lost the unique index race.
-            _db.Entry(section).State = EntityState.Detached;
-            return new(AlbumSectionOutcome.DuplicateName);
-        }
-        return new(AlbumSectionOutcome.Ok, new AlbumSectionDto(section.Id, section.Name, false, 0));
+            return new AlbumSectionResult<AlbumSectionDto>(
+                AlbumSectionOutcome.Ok, new AlbumSectionDto(section.Id, section.Name, false, 0));
+        }, cancellationToken) ?? new(AlbumSectionOutcome.NotFound);
     }
 
     public async Task<AlbumSectionResult<AlbumSectionDto>> RenameAsync(
@@ -148,30 +158,27 @@ public sealed class AlbumSectionService : IAlbumSectionService
         if (denied is not null) return new(denied.Value);
         if (Normalize(name) is not string normalized) return new(AlbumSectionOutcome.Invalid, Error: "invalid_name");
 
-        var section = await _db.AlbumSections
-            .FirstOrDefaultAsync(s => s.Id == sectionId && s.AlbumId == albumId, cancellationToken);
-        if (section is null) return new(AlbumSectionOutcome.NotFound);
-
-        var clash = await _db.AlbumSections.AsNoTracking()
-            .Where(s => s.AlbumId == albumId && s.Id != sectionId)
-            .Select(s => s.Name).ToListAsync(cancellationToken);
-        if (clash.Any(n => SameName(n, normalized))) return new(AlbumSectionOutcome.DuplicateName);
-
-        section.Name = normalized;
-        section.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
-        try
+        return await LockedAsync(_db, albumId, async () =>
         {
+            var section = await _db.AlbumSections
+                .FirstOrDefaultAsync(s => s.Id == sectionId && s.AlbumId == albumId, cancellationToken);
+            if (section is null) return new AlbumSectionResult<AlbumSectionDto>(AlbumSectionOutcome.NotFound);
+
+            var key = NameKeyOf(normalized);
+            if (await _db.AlbumSections.AnyAsync(
+                    s => s.AlbumId == albumId && s.Id != sectionId && s.NameKey == key, cancellationToken))
+                return new AlbumSectionResult<AlbumSectionDto>(AlbumSectionOutcome.DuplicateName);
+
+            section.Name = normalized;
+            section.NameKey = key;
+            section.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
             await _db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException)
-        {
-            return new(AlbumSectionOutcome.DuplicateName);
-        }
 
-        var count = await _db.AlbumItems.AsNoTracking()
-            .CountAsync(ai => ai.AlbumId == albumId && ai.SectionId == sectionId, cancellationToken);
-        return new(AlbumSectionOutcome.Ok,
-            new AlbumSectionDto(section.Id, section.Name, section.SystemKey != null, count));
+            var count = await _db.AlbumItems.AsNoTracking()
+                .CountAsync(ai => ai.AlbumId == albumId && ai.SectionId == sectionId, cancellationToken);
+            return new AlbumSectionResult<AlbumSectionDto>(AlbumSectionOutcome.Ok,
+                new AlbumSectionDto(section.Id, section.Name, section.SystemKey != null, count));
+        }, cancellationToken) ?? new(AlbumSectionOutcome.NotFound);
     }
 
     public async Task<AlbumSectionResult<bool>> DeleteAsync(
@@ -180,23 +187,22 @@ public sealed class AlbumSectionService : IAlbumSectionService
         var denied = await AuthorizeWriteAsync(albumId, actorUserId, cancellationToken);
         if (denied is not null) return new(denied.Value);
 
-        var exists = await _db.AlbumSections
-            .AnyAsync(s => s.Id == sectionId && s.AlbumId == albumId, cancellationToken);
-        if (!exists) return new(AlbumSectionOutcome.NotFound);
-
-        // The photographs stay in the album, with no subalbum. Done explicitly
-        // (and not only by the SetNull key) so the provider never decides it.
-        await using var transaction = _db.Database.CurrentTransaction is null
-            ? await _db.Database.BeginTransactionAsync(cancellationToken)
-            : null;
-        await _db.AlbumItems
-            .Where(ai => ai.AlbumId == albumId && ai.SectionId == sectionId)
-            .ExecuteUpdateAsync(u => u.SetProperty(ai => ai.SectionId, (Guid?)null), cancellationToken);
-        await _db.AlbumSections
-            .Where(s => s.Id == sectionId && s.AlbumId == albumId)
-            .ExecuteDeleteAsync(cancellationToken);
-        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
-        return new(AlbumSectionOutcome.Ok, true);
+        // The photographs stay in the album, with no subalbum. Deleting the
+        // product's own subalbum is allowed too: what the party sent before is
+        // recorded on its moderation rows, not here, and the next one sent (or
+        // re-approved) makes the subalbum again.
+        return await LockedAsync(_db, albumId, async () =>
+        {
+            if (!await _db.AlbumSections.AnyAsync(s => s.Id == sectionId && s.AlbumId == albumId, cancellationToken))
+                return new AlbumSectionResult<bool>(AlbumSectionOutcome.NotFound);
+            await _db.AlbumItems
+                .Where(ai => ai.AlbumId == albumId && ai.SectionId == sectionId)
+                .ExecuteUpdateAsync(u => u.SetProperty(ai => ai.SectionId, (Guid?)null), cancellationToken);
+            await _db.AlbumSections
+                .Where(s => s.Id == sectionId && s.AlbumId == albumId)
+                .ExecuteDeleteAsync(cancellationToken);
+            return new AlbumSectionResult<bool>(AlbumSectionOutcome.Ok, true);
+        }, cancellationToken) ?? new(AlbumSectionOutcome.NotFound);
     }
 
     public async Task<AlbumSectionResult<AssignAlbumSectionResult>> AssignAsync(
@@ -209,70 +215,103 @@ public sealed class AlbumSectionService : IAlbumSectionService
         {
             return new(AlbumSectionOutcome.Invalid, Error: "invalid_items");
         }
-
-        if (sectionId is Guid target
-            && !await _db.AlbumSections.AnyAsync(s => s.Id == target && s.AlbumId == albumId, cancellationToken))
-        {
-            return new(AlbumSectionOutcome.NotFound);
-        }
-
         var ids = fileItemIds.Distinct().ToList();
-        // Only memberships of THIS album move; an id that is not one is skipped
-        // without saying so, like every other bulk album write.
-        var moved = await _db.AlbumItems
-            .Where(ai => ai.AlbumId == albumId && ids.Contains(ai.FileItemId))
-            .ExecuteUpdateAsync(u => u.SetProperty(ai => ai.SectionId, sectionId), cancellationToken);
-        return new(AlbumSectionOutcome.Ok, new AssignAlbumSectionResult(ids.Count, moved));
+
+        // Under the album's lock a concurrent delete cannot remove the target
+        // between this check and the move.
+        return await LockedAsync(_db, albumId, async () =>
+        {
+            if (sectionId is Guid target)
+            {
+                var systemKey = await _db.AlbumSections.AsNoTracking()
+                    .Where(s => s.Id == target && s.AlbumId == albumId)
+                    .Select(s => new { s.SystemKey })
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (systemKey is null)
+                    return new AlbumSectionResult<AssignAlbumSectionResult>(AlbumSectionOutcome.NotFound);
+                // "Sent before the party" says where a photograph CAME FROM;
+                // moving an ordinary one in would make the subalbum say
+                // something untrue. Moving out of it is filing, and allowed.
+                if (systemKey.SystemKey is not null)
+                    return new AlbumSectionResult<AssignAlbumSectionResult>(AlbumSectionOutcome.SystemSection);
+            }
+
+            // Only memberships of THIS album move; an id that is not one is
+            // skipped without saying so, like every other bulk album write.
+            var moved = await _db.AlbumItems
+                .Where(ai => ai.AlbumId == albumId && ids.Contains(ai.FileItemId))
+                .ExecuteUpdateAsync(u => u.SetProperty(ai => ai.SectionId, sectionId), cancellationToken);
+            return new AlbumSectionResult<AssignAlbumSectionResult>(
+                AlbumSectionOutcome.Ok, new AssignAlbumSectionResult(ids.Count, moved));
+        }, cancellationToken) ?? new(AlbumSectionOutcome.NotFound);
     }
 
     /// <summary>
     /// The product's own subalbum of <paramref name="albumId"/> for
     /// <paramref name="systemKey"/>, created with <paramref name="defaultName"/>
-    /// the first time it is needed. No authorization: the caller is the product.
+    /// the first time it is needed; null when the album no longer exists. No
+    /// authorization: the caller is the product. Serialized with every other
+    /// subalbum write of the album, so it needs no race recovery, and it does
+    /// not count against the host's limit of subalbums.
     /// </summary>
-    public static async Task<Guid> EnsureSystemSectionAsync(
+    public static Task<Guid?> EnsureSystemSectionAsync(
         AppDbContext db, Guid albumId, string systemKey, string defaultName, DateTime now,
-        CancellationToken cancellationToken)
-    {
-        var existing = await db.AlbumSections.AsNoTracking()
-            .Where(s => s.AlbumId == albumId && s.SystemKey == systemKey)
-            .Select(s => (Guid?)s.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (existing is Guid id) return id;
-
-        var names = await db.AlbumSections.AsNoTracking()
-            .Where(s => s.AlbumId == albumId)
-            .Select(s => new { s.Name, s.SortOrder })
-            .ToListAsync(cancellationToken);
-        // The host may already have a subalbum of that name; the product's own
-        // takes a numbered one rather than adopting the host's.
-        var name = defaultName;
-        for (var n = 2; names.Any(s => SameName(s.Name, name)); n++) name = $"{defaultName} ({n})";
-
-        var section = new AlbumSection
+        CancellationToken cancellationToken) =>
+        LockedAsync<Guid?>(db, albumId, async () =>
         {
-            Id = Guid.NewGuid(),
-            AlbumId = albumId,
-            Name = name,
-            SystemKey = systemKey,
-            SortOrder = names.Count == 0 ? 1 : names.Max(s => s.SortOrder) + 1,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
-        db.AlbumSections.Add(section);
-        try
-        {
+            var existing = await db.AlbumSections.AsNoTracking()
+                .Where(s => s.AlbumId == albumId && s.SystemKey == systemKey)
+                .Select(s => (Guid?)s.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (existing is Guid id) return id;
+
+            var names = await db.AlbumSections.AsNoTracking()
+                .Where(s => s.AlbumId == albumId)
+                .Select(s => new { s.NameKey, s.SortOrder })
+                .ToListAsync(cancellationToken);
+            // The host may already have a subalbum of that name; the product's
+            // own takes a numbered one rather than adopting the host's.
+            var name = defaultName;
+            for (var n = 2; names.Any(s => s.NameKey == NameKeyOf(name)); n++) name = $"{defaultName} ({n})";
+
+            var section = new AlbumSection
+            {
+                Id = Guid.NewGuid(),
+                AlbumId = albumId,
+                Name = name,
+                NameKey = NameKeyOf(name),
+                SystemKey = systemKey,
+                SortOrder = names.Count == 0 ? 1 : names.Max(s => s.SortOrder) + 1,
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            db.AlbumSections.Add(section);
             await db.SaveChangesAsync(cancellationToken);
             return section.Id;
-        }
-        catch (DbUpdateException)
+        }, cancellationToken);
+
+    // Runs `work` in a transaction holding the album's row lock (joining the
+    // caller's transaction when there is one). Null when the album is gone.
+    private static async Task<T?> LockedAsync<T>(
+        AppDbContext db, Guid albumId, Func<Task<T>> work, CancellationToken cancellationToken)
+    {
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        var locked = await db.Database.ExecuteSqlRawAsync(
+            "UPDATE albums SET \"UpdatedAt\" = \"UpdatedAt\" WHERE \"Id\" = {0}",
+            [albumId], cancellationToken);
+        if (locked != 1) return default;
+        try
         {
-            // Two first uploads raced; the other one made it.
-            db.Entry(section).State = EntityState.Detached;
-            return await db.AlbumSections.AsNoTracking()
-                .Where(s => s.AlbumId == albumId && s.SystemKey == systemKey)
-                .Select(s => s.Id)
-                .FirstAsync(cancellationToken);
+            var result = await work();
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+            return result;
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            throw;
         }
     }
 
@@ -287,8 +326,8 @@ public sealed class AlbumSectionService : IAlbumSectionService
     private static bool CanCurate(AlbumAccessGrant grant) =>
         grant.IsOwner || AlbumRoles.CanEdit(grant.Role);
 
-    private static bool SameName(string a, string b) =>
-        string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    /// <summary>The uniqueness key of a subalbum name: case folded, culture-free.</summary>
+    public static string NameKeyOf(string name) => name.ToUpperInvariant();
 
     public static string? Normalize(string? name)
     {

@@ -1,3 +1,4 @@
+using NubArca.Api.Albums;
 using Microsoft.EntityFrameworkCore;
 using NubArca.Api.Data;
 using NubArca.Api.Domain;
@@ -91,6 +92,19 @@ public sealed class PartyModerationService : IPartyModerationService
             return false;
         }
 
+        // A photograph sent before the party that is approved back into the
+        // album returns to the product's "sent before" subalbum: its
+        // provenance is on this row. Made (if need be) before anything is
+        // changed here, because that write commits on its own.
+        Guid? sectionId = null;
+        if (status == PartyUploadStatuses.Approved && row.IsPreSubmission)
+        {
+            sectionId = await AlbumSectionService.EnsureSystemSectionAsync(
+                _db, albumId, AlbumSectionSystemKeys.PartyPreSubmissions,
+                PartyPreSubmissionLimits.DefaultSectionName, _clock.GetUtcNow().UtcDateTime,
+                cancellationToken);
+        }
+
         row.Status = status;
         row.ModeratedAt = _clock.GetUtcNow().UtcDateTime;
         row.ModeratedByUserId = moderatedByUserId;
@@ -128,6 +142,7 @@ public sealed class PartyModerationService : IPartyModerationService
                     // owner-owned by then (checked just above), and it is the
                     // owner's moderation decision that puts it back.
                     AddedByUserId = ownerUserId,
+                    SectionId = sectionId,
                 });
             }
         }

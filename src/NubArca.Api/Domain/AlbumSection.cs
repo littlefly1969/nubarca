@@ -24,6 +24,11 @@ public class AlbumSection
     public Guid AlbumId { get; set; }
     public string Name { get; set; } = string.Empty;
 
+    // Name's uniqueness key: the name as a person reads it, case folded
+    // (AlbumSectionService.NameKeyOf). The database's unique index is on this,
+    // so "Natale" and "natale" cannot both exist even when created at once.
+    public string NameKey { get; set; } = string.Empty;
+
     /// <summary>
     /// What the PRODUCT uses this subalbum for, when it made it — null for every
     /// subalbum a person made. A party finds its "sent before the party"

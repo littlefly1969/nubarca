@@ -2107,8 +2107,6 @@ namespace NubArca.Api.Data.Migrations
 
                     b.HasIndex("FileItemId");
 
-                    b.HasIndex("SectionId");
-
                     b.HasIndex("AlbumId", "AddedByUserId")
                         .HasDatabaseName("ix_album_items_album_added_by");
 
@@ -2206,6 +2204,11 @@ namespace NubArca.Api.Data.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer");
 
@@ -2218,7 +2221,10 @@ namespace NubArca.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AlbumId", "Name")
+                    b.HasAlternateKey("AlbumId", "Id")
+                        .HasName("ak_album_sections_album_id");
+
+                    b.HasIndex("AlbumId", "NameKey")
                         .IsUnique()
                         .HasDatabaseName("ux_album_sections_album_name");
 
@@ -2554,6 +2560,10 @@ namespace NubArca.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<string>("SectionName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
 
                     b.Property<long>("SizeBytes")
                         .HasColumnType("bigint");
@@ -8740,8 +8750,10 @@ namespace NubArca.Api.Data.Migrations
 
                     b.HasOne("NubArca.Api.Domain.AlbumSection", null)
                         .WithMany()
-                        .HasForeignKey("SectionId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .HasForeignKey("AlbumId", "SectionId")
+                        .HasPrincipalKey("AlbumId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_album_items_album_sections");
                 });
 
             modelBuilder.Entity("NubArca.Api.Domain.AlbumMembership", b =>
@@ -8770,7 +8782,7 @@ namespace NubArca.Api.Data.Migrations
                     b.HasOne("NubArca.Api.Domain.Album", null)
                         .WithMany()
                         .HasForeignKey("AlbumId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

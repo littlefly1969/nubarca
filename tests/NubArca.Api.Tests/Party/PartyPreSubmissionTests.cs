@@ -198,6 +198,83 @@ public sealed class PartyPreSubmissionTests : IDisposable
     }
 
     [Fact]
+    public async Task Sent_Before_Is_Provenance_Not_Subalbum_Membership()
+    {
+        var setup = await AnnouncedPartyAsync(maxPerGuest: 2);
+        var guest = _factory.CreateClient();
+        await JsonAsync(await SendAsync(guest, $"/api/party/{setup.ViewToken}/presubmissions", 2));
+        var preIds = (await UploadsAsync(setup.Owner, setup.AlbumId))
+            .Select(u => u.GetProperty("fileItemId").GetGuid()).ToArray();
+        foreach (var id in preIds)
+        {
+            (await setup.Owner.PostAsync($"/api/albums/{setup.AlbumId}/party-uploads/{id}/approve", null))
+                .EnsureSuccessStatusCode();
+        }
+        var liveId = await UploadPhotoAsync(setup.Owner, "festa.png");
+        (await setup.Owner.PostAsJsonAsync($"/api/albums/{setup.AlbumId}/items", new { fileItemId = liveId }))
+            .EnsureSuccessStatusCode();
+
+        var sections = await setup.Owner.GetFromJsonAsync<JsonElement>($"/api/albums/{setup.AlbumId}/sections");
+        var system = sections.GetProperty("sections").EnumerateArray().Single().GetProperty("id").GetGuid();
+
+        // An ordinary photograph cannot be moved INTO "sent before"...
+        var into = await setup.Owner.PostAsJsonAsync($"/api/albums/{setup.AlbumId}/sections/assign",
+            new { sectionId = system, fileItemIds = new[] { liveId } });
+        Assert.Equal(HttpStatusCode.Conflict, into.StatusCode);
+        // ...but the host may file what was sent elsewhere, and even delete the subalbum.
+        (await setup.Owner.PostAsJsonAsync($"/api/albums/{setup.AlbumId}/sections/assign",
+            new { sectionId = (Guid?)null, fileItemIds = new[] { preIds[0] } })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await setup.Owner.DeleteAsync($"/api/albums/{setup.AlbumId}/sections/{system}")).StatusCode);
+
+        // The slideshow still knows what was sent before: it reads provenance.
+        await PartyTestHost.StartAsync(setup.Owner, setup.PartyId);
+        var tv = await PairTvAsync(setup.Owner);
+        await SetSourceAsync(setup, PartySlideshowSources.PreSubmitted);
+        Assert.Equal(preIds.ToHashSet(), (await TvItemIdsAsync(tv, setup.AlbumId)).ToHashSet());
+        await SetSourceAsync(setup, PartySlideshowSources.Live);
+        Assert.Equal(new[] { liveId }, await TvItemIdsAsync(tv, setup.AlbumId));
+        var settings = await setup.Owner.GetFromJsonAsync<JsonElement>(
+            $"/api/albums/{setup.AlbumId}/party-presubmission-settings");
+        Assert.Equal(2, settings.GetProperty("approvedCount").GetInt32());
+
+        // Taken out of the album and approved again, it returns to a (re-made)
+        // "sent before" subalbum.
+        (await setup.Owner.DeleteAsync($"/api/albums/{setup.AlbumId}/items/{preIds[1]}")).EnsureSuccessStatusCode();
+        (await setup.Owner.PostAsync($"/api/albums/{setup.AlbumId}/party-uploads/{preIds[1]}/approve", null))
+            .EnsureSuccessStatusCode();
+        var after = await setup.Owner.GetFromJsonAsync<JsonElement>($"/api/albums/{setup.AlbumId}/sections");
+        var remade = Assert.Single(after.GetProperty("sections").EnumerateArray().ToArray());
+        Assert.True(remade.GetProperty("isSystem").GetBoolean());
+        Assert.Equal(1, remade.GetProperty("itemCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_Duplicated_Party_Keeps_The_Settings_And_The_Hosts_Subalbums_Not_What_Was_Sent()
+    {
+        var setup = await AnnouncedPartyAsync(maxPerGuest: 3);
+        await SetSourceAsync(setup, PartySlideshowSources.Live);
+        await JsonAsync(await SendAsync(_factory.CreateClient(), $"/api/party/{setup.ViewToken}/presubmissions", 1));
+        (await setup.Owner.PostAsJsonAsync($"/api/albums/{setup.AlbumId}/sections", new { name = "Torta" }))
+            .EnsureSuccessStatusCode();
+
+        var dup = await setup.Owner.PostAsJsonAsync($"/api/parties/{setup.PartyId}/duplicate", new { title = "Bis" });
+        Assert.Equal(HttpStatusCode.Created, dup.StatusCode);
+        var copy = await dup.Content.ReadFromJsonAsync<JsonElement>();
+        var copyAlbum = copy.GetProperty("mediaSources").EnumerateArray().Single().GetProperty("albumId").GetGuid();
+
+        var sections = await setup.Owner.GetFromJsonAsync<JsonElement>($"/api/albums/{copyAlbum}/sections");
+        var names = sections.GetProperty("sections").EnumerateArray().Select(x => x.GetProperty("name").GetString()).ToArray();
+        Assert.Equal(new[] { "Torta" }, names);
+
+        var settings = await setup.Owner.GetFromJsonAsync<JsonElement>(
+            $"/api/albums/{copyAlbum}/party-presubmission-settings");
+        Assert.Equal(3, settings.GetProperty("maxPerGuest").GetInt32());
+        Assert.Equal(PartySlideshowSources.Live, settings.GetProperty("slideshowSource").GetString());
+        Assert.Equal(0, settings.GetProperty("pendingCount").GetInt32());
+    }
+
+    [Fact]
     public void Proportional_Interleave_Spreads_The_Smaller_Pool_Evenly()
     {
         var before = Enumerable.Range(0, 50).Select(i => $"b{i}").ToList();

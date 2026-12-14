@@ -197,11 +197,16 @@ public sealed class TvMediaService : ITvMediaService
         // The order is the server's, so every television follows it unchanged.
         if (party is not null)
         {
-            var preSubmitted = (await _db.AlbumItems.AsNoTracking()
-                    .Where(ai => ai.AlbumId == albumId && ai.SectionId != null
-                        && _db.AlbumSections.Any(s => s.Id == ai.SectionId
-                            && s.SystemKey == AlbumSectionSystemKeys.PartyPreSubmissions))
-                    .Select(ai => ai.FileItemId)
+            // "Sent before" is PROVENANCE, recorded on the moderation row when
+            // the guest sent it, and scoped to THIS party: subalbum membership
+            // is the host's filing and may be moved, renamed or deleted
+            // without changing what the slideshow plays. The regia's counts
+            // read the same rows.
+            var partyId = party.PartyId;
+            var preSubmitted = (await _db.PartyUploadItems.AsNoTracking()
+                    .Where(u => u.AlbumId == albumId && u.IsPreSubmission
+                        && _db.PartyAlbumLinks.Any(l => l.Id == u.PartyAlbumLinkId && l.PartyId == partyId))
+                    .Select(u => u.FileItemId)
                     .ToListAsync(cancellationToken))
                 .ToHashSet();
             items = NubArca.Api.Party.PartySlideshowOrder

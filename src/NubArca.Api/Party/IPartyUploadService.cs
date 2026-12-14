@@ -54,10 +54,17 @@ public interface IPartyUploadService
 /// <summary>
 /// An upload sent from the invitation BEFORE the party. It lands in the
 /// party's "sent before" subalbum (<paramref name="SectionId"/>), always
-/// pending, never against the live photo/video quotas (the caller has already
-/// claimed its own pre-party slot), and records who sent it.
+/// pending, never against the live photo/video quotas, and records who sent it.
+///
+/// <para><paramref name="Admit"/> is the pre-party budget's decision, and it
+/// runs INSIDE the upload's own transaction, after the bytes are judged and
+/// immediately before the membership and moderation row are written. So the
+/// claim commits with the upload or not at all: a crash, a cancellation or a
+/// failure between the two leaves nothing consumed, and whatever the host
+/// changed meanwhile (budget, link, phase) is read at that point.</para>
 /// </summary>
 public sealed record PartyPreSubmission(
     Guid SectionId,
     Guid? ParticipantId,
-    Guid? InvitationGroupId);
+    Guid? InvitationGroupId,
+    Func<CancellationToken, Task<bool>> Admit);

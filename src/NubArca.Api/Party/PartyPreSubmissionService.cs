@@ -55,8 +55,16 @@ public interface IPartyPreSubmissionService
     Task<PartyPreSubmissionStatusDto> StatusAsync(
         PartyPreSubmissionTarget target, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Stores what the guest sent. <paramref name="current"/> resolves the
+    /// target again from the guest's token, as it stands NOW: it is asked
+    /// before each file and once more at each file's point of acceptance, so a
+    /// batch that outlives a revoked link, a lowered budget or the party
+    /// starting stops taking files at that moment.
+    /// </summary>
     Task<PartyPreSubmissionResultDto> SubmitAsync(
         PartyPreSubmissionTarget target, IReadOnlyList<IFormFile> files,
+        Func<CancellationToken, Task<PartyPreSubmissionTarget?>> current,
         CancellationToken cancellationToken = default);
 
     Task<PartyPreSubmissionSettingsDto?> GetSettingsAsync(
@@ -70,6 +78,13 @@ public interface IPartyPreSubmissionService
 public static class PartyPreSubmissionLimits
 {
     public const int MaxPerGuest = 50;
+
+    // ABUSE GUARD for the party as a whole. The party's own link limits a
+    // BROWSER, not a person: anybody holding the QR can clear their cookies and
+    // get a fresh budget. Whatever that costs is bounded here: once this many
+    // sent-before media wait for the host, the door takes nothing more until
+    // the host has gone through them. Personal invitations count too.
+    public const int MaxPendingPerParty = 500;
 
     // What the product calls the subalbum it makes. The host may rename it:
     // the party finds it by its system key, never by this name.
@@ -87,8 +102,9 @@ public static class PartyPreSubmissionLimits
 /// the party album's "sent before" subalbum, always waiting for the host, and
 /// nothing about them is public until the host approves them.</para>
 ///
-/// <para>The budget is claimed by ONE statement before the bytes are stored,
-/// and given back only when the upload itself fails: a host who declines a
+/// <para>The budget is claimed inside the upload's own transaction, against
+/// the budget as it stands at that moment (see <c>AdmitAsync</c>), so the
+/// count only ever moves together with a stored upload. A host who declines a
 /// photograph is judging the photograph, not refunding the guest.</para>
 /// </summary>
 public sealed class PartyPreSubmissionService : IPartyPreSubmissionService
@@ -151,23 +167,35 @@ public sealed class PartyPreSubmissionService : IPartyPreSubmissionService
 
     public async Task<PartyPreSubmissionResultDto> SubmitAsync(
         PartyPreSubmissionTarget target, IReadOnlyList<IFormFile> files,
+        Func<CancellationToken, Task<PartyPreSubmissionTarget?>> current,
         CancellationToken cancellationToken = default)
     {
         var now = _clock.GetUtcNow().UtcDateTime;
-        var sectionId = await AlbumSectionService.EnsureSystemSectionAsync(
+        var section = await AlbumSectionService.EnsureSystemSectionAsync(
             _db, target.AlbumId, AlbumSectionSystemKeys.PartyPreSubmissions,
             PartyPreSubmissionLimits.DefaultSectionName, now, cancellationToken);
-        var pre = new PartyPreSubmission(sectionId, target.ParticipantId, target.InvitationGroupId);
+        if (section is not Guid sectionId)
+        {
+            // The album went away under the door.
+            return new PartyPreSubmissionResultDto(0, files.Count, 0, 0);
+        }
+        var pre = new PartyPreSubmission(
+            sectionId, target.ParticipantId, target.InvitationGroupId,
+            ct => AdmitAsync(target, current, ct));
 
         int accepted = 0, rejected = 0, quotaRejected = 0;
-        foreach (var file in files)
+        for (var i = 0; i < files.Count; i++)
         {
-            if (!await TryClaimAsync(target, cancellationToken))
+            // Cheap early answer: a door that has closed since the last file
+            // stores no more bytes. The binding decision is still AdmitAsync.
+            var still = await current(cancellationToken);
+            if (still is null || !SameDoor(target, still))
             {
-                quotaRejected++;
-                continue;
+                quotaRejected += files.Count - i;
+                break;
             }
 
+            var file = files[i];
             PartyUploadOutcome outcome;
             try
             {
@@ -180,7 +208,7 @@ public sealed class PartyPreSubmissionService : IPartyPreSubmissionService
             }
             catch (OperationCanceledException)
             {
-                await RefundAsync(target, CancellationToken.None);
+                // The upload's transaction rolled back with the claim in it.
                 throw;
             }
             catch
@@ -188,20 +216,14 @@ public sealed class PartyPreSubmissionService : IPartyPreSubmissionService
                 outcome = PartyUploadOutcome.Failed;
             }
 
-            if (outcome.IsAccepted())
-            {
-                accepted++;
-            }
-            else
-            {
-                // The guest was not the reason it failed to land: the slot is theirs.
-                await RefundAsync(target, cancellationToken);
-                rejected++;
-            }
+            if (outcome.IsAccepted()) accepted++;
+            else if (outcome is PartyUploadOutcome.QuotaPhotoExhausted or PartyUploadOutcome.QuotaVideoExhausted) quotaRejected++;
+            else rejected++;
         }
 
         var used = await UsedAsync(target, cancellationToken);
-        return new PartyPreSubmissionResultDto(accepted, rejected, quotaRejected, Math.Max(0, target.Max - used));
+        var max = (await current(cancellationToken))?.Max ?? target.Max;
+        return new PartyPreSubmissionResultDto(accepted, rejected, quotaRejected, Math.Max(0, max - used));
     }
 
     public async Task<PartyPreSubmissionSettingsDto?> GetSettingsAsync(
@@ -308,30 +330,51 @@ public sealed class PartyPreSubmissionService : IPartyPreSubmissionService
         return 0;
     }
 
-    // ONE statement decides and records, so two uploads racing for the last
-    // slot cannot both take it. Table and column names are constants.
-    private async Task<bool> TryClaimAsync(PartyPreSubmissionTarget target, CancellationToken cancellationToken)
+    // THE POINT OF ACCEPTANCE, inside the upload's transaction.
+    //
+    //  1. Lock the party link's row. Every guest of the party — link or
+    //     invitation — and the host's settings change take this same row, so
+    //     the budget read below cannot change before the commit.
+    //  2. Resolve the guest's door again from its token: revoked link or
+    //     invitation, the party having started, the role losing contributions,
+    //     a budget of 0 — all read now, not when the batch began.
+    //  3. The party-wide guard, then ONE statement that claims the guest's
+    //     slot against the CURRENT budget. It commits with the upload or rolls
+    //     back with it; there is nothing to refund.
+    private async Task<bool> AdmitAsync(
+        PartyPreSubmissionTarget target,
+        Func<CancellationToken, Task<PartyPreSubmissionTarget?>> current,
+        CancellationToken cancellationToken)
     {
         var (table, id) = Counter(target);
         if (id is not Guid key) return false;
+
+        await _db.Database.ExecuteSqlRawAsync(
+            "UPDATE party_album_links SET \"UpdatedAt\" = \"UpdatedAt\" WHERE \"Id\" = {0}",
+            [target.LinkId], cancellationToken);
+
+        var now = await current(cancellationToken);
+        if (now is null || !SameDoor(target, now) || now.Max <= 0) return false;
+
+        var pending = await _db.PartyUploadItems.AsNoTracking()
+            .Where(u => u.AlbumId == target.AlbumId && u.IsPreSubmission && u.Status == PartyUploadStatuses.Pending)
+            .Where(u => _db.PartyAlbumLinks.Any(l => l.Id == u.PartyAlbumLinkId && l.PartyId == target.PartyId))
+            .CountAsync(cancellationToken);
+        if (pending >= PartyPreSubmissionLimits.MaxPendingPerParty) return false;
+
+        // Table and column names are constants.
         var affected = await _db.Database.ExecuteSqlRawAsync(
             $"UPDATE {table} SET \"PreSubmissionCount\" = \"PreSubmissionCount\" + 1 "
             + "WHERE \"Id\" = {0} AND \"PreSubmissionCount\" < {1}",
-            [key, target.Max],
+            [key, now.Max],
             cancellationToken);
         return affected == 1;
     }
 
-    private async Task RefundAsync(PartyPreSubmissionTarget target, CancellationToken cancellationToken)
-    {
-        var (table, id) = Counter(target);
-        if (id is not Guid key) return;
-        await _db.Database.ExecuteSqlRawAsync(
-            $"UPDATE {table} SET \"PreSubmissionCount\" = \"PreSubmissionCount\" - 1 "
-            + "WHERE \"Id\" = {0} AND \"PreSubmissionCount\" > 0",
-            [key],
-            cancellationToken);
-    }
+    // The same guest, through the same door, into the same album.
+    private static bool SameDoor(PartyPreSubmissionTarget a, PartyPreSubmissionTarget b) =>
+        a.PartyId == b.PartyId && a.AlbumId == b.AlbumId && a.LinkId == b.LinkId
+        && a.ParticipantId == b.ParticipantId && a.InvitationGroupId == b.InvitationGroupId;
 
     private static (string Table, Guid? Id) Counter(PartyPreSubmissionTarget target) =>
         target.InvitationGroupId is Guid group

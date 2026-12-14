@@ -53,6 +53,13 @@ namespace NubArca.Api.Data.Migrations
                 nullable: false,
                 defaultValue: "mixed");
 
+            migrationBuilder.AddColumn<string>(
+                name: "SectionName",
+                table: "album_transfer_items",
+                type: "character varying(80)",
+                maxLength: 80,
+                nullable: true);
+
             migrationBuilder.AddColumn<Guid>(
                 name: "SectionId",
                 table: "album_items",
@@ -66,6 +73,7 @@ namespace NubArca.Api.Data.Migrations
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     AlbumId = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
+                    NameKey = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
                     SystemKey = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     SortOrder = table.Column<int>(type: "integer", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
@@ -74,12 +82,13 @@ namespace NubArca.Api.Data.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_album_sections", x => x.Id);
+                    table.UniqueConstraint("ak_album_sections_album_id", x => new { x.AlbumId, x.Id });
                     table.ForeignKey(
                         name: "FK_album_sections_albums_AlbumId",
                         column: x => x.AlbumId,
                         principalTable: "albums",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
+                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateIndex(
@@ -93,14 +102,9 @@ namespace NubArca.Api.Data.Migrations
                 columns: new[] { "AlbumId", "SectionId" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_album_items_SectionId",
-                table: "album_items",
-                column: "SectionId");
-
-            migrationBuilder.CreateIndex(
                 name: "ux_album_sections_album_name",
                 table: "album_sections",
-                columns: new[] { "AlbumId", "Name" },
+                columns: new[] { "AlbumId", "NameKey" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -111,19 +115,18 @@ namespace NubArca.Api.Data.Migrations
                 filter: "\"SystemKey\" IS NOT NULL");
 
             migrationBuilder.AddForeignKey(
-                name: "FK_album_items_album_sections_SectionId",
+                name: "fk_album_items_album_sections",
                 table: "album_items",
-                column: "SectionId",
+                columns: new[] { "AlbumId", "SectionId" },
                 principalTable: "album_sections",
-                principalColumn: "Id",
-                onDelete: ReferentialAction.SetNull);
+                principalColumns: new[] { "AlbumId", "Id" });
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropForeignKey(
-                name: "FK_album_items_album_sections_SectionId",
+                name: "fk_album_items_album_sections",
                 table: "album_items");
 
             migrationBuilder.DropTable(
@@ -135,10 +138,6 @@ namespace NubArca.Api.Data.Migrations
 
             migrationBuilder.DropIndex(
                 name: "ix_album_items_album_section",
-                table: "album_items");
-
-            migrationBuilder.DropIndex(
-                name: "IX_album_items_SectionId",
                 table: "album_items");
 
             migrationBuilder.DropColumn(
@@ -164,6 +163,10 @@ namespace NubArca.Api.Data.Migrations
             migrationBuilder.DropColumn(
                 name: "SlideshowSource",
                 table: "party_album_links");
+
+            migrationBuilder.DropColumn(
+                name: "SectionName",
+                table: "album_transfer_items");
 
             migrationBuilder.DropColumn(
                 name: "SectionId",

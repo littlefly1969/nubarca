@@ -93,7 +93,7 @@ public sealed class PartyUploadService : IPartyUploadService
         if (preSubmission is not null)
         {
             // Sent before the party: always for the host to approve, and its
-            // budget is the pre-party one the caller already claimed.
+            // budget is the pre-party one, admitted inside the transaction below.
             requireApproval = true;
             participantId = null;
         }
@@ -218,6 +218,16 @@ public sealed class PartyUploadService : IPartyUploadService
                     // (nothing was tracked before this point — the claim is a
                     //  single SQL statement, so the context needs no cleanup)
                 }
+            }
+
+            if (preSubmission is not null && !await preSubmission.Admit(cancellationToken))
+            {
+                // The pre-party budget, re-read under its locks, says no: full,
+                // lowered, closed, or the party has moved on. Nothing was written.
+                await transaction.RollbackAsync(cancellationToken);
+                _db.ChangeTracker.Clear();
+                await _files.SoftDeleteAsync(ownerUserId, created.Id, cancellationToken);
+                return exhausted;
             }
 
             var added = await _albums.AddItemAsync(albumId, ownerUserId, created.Id, cancellationToken);

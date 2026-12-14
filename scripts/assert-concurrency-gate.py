@@ -49,6 +49,24 @@ REQUIRED = {
     "Drops_The_System_Index_And_Keeps_The_Document_Tables",
     "Rolls_Back_To_Empty_Tables_And_Forward_Again",
     "Closes_Leftover_Tag_Jobs_And_Leaves_Every_Other_Job_Alone",
+    # Subalbums: every write of an album is serialized on its row, and the
+    # database keeps one case-folded name and memberships inside their album.
+    "Two_Creates_Differing_Only_In_Case_Leave_One_Subalbum",
+    "Creates_Racing_For_The_Last_Place_Respect_The_Limit",
+    "A_Move_Racing_A_Delete_Never_Fails_And_Never_Points_At_Nothing",
+    "The_Products_Subalbum_Racing_A_Hosts_Of_The_Same_Name_Never_Fails",
+    "The_Database_Refuses_A_Membership_In_Another_Albums_Subalbum",
+    "An_Album_With_Subalbums_Is_Deleted_The_Way_The_Previous_Release_Deletes_It",
+    "Upgrades_A_Library_And_Keeps_Every_Delete_Path_Of_The_Previous_Release",
+    # Media sent before the party: the budget is decided at the point of
+    # acceptance, inside the upload's transaction.
+    "Two_Requests_Of_One_Guest_Racing_For_The_Last_Slot_Spend_It_Once",
+    "A_Budget_Lowered_During_A_Batch_Stops_It_At_That_Moment",
+    "A_Host_Change_Waits_For_The_File_Being_Admitted",
+    "A_Party_Starting_Waits_For_The_File_Being_Admitted_And_Then_Closes_The_Door",
+    "A_Link_Revoked_During_A_Batch_Takes_Nothing_More",
+    "A_Failure_Or_A_Cancellation_Between_Claim_And_Commit_Consumes_Nothing",
+    "The_Party_Wide_Guard_Holds_However_Many_Browsers_Arrive",
 }
 
 NS = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
