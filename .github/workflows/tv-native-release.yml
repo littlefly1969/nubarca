@@ -290,7 +290,7 @@ jobs:
 
       - name: Publish immutable APK bundle image
         if: ${{ inputs.publish }}
-        run: docker push '${{ steps.image.outputs.image }}'
+        run: scripts/ghcr-push.sh '${{ steps.image.outputs.image }}'
 
       - name: Record APK bundle digest
         if: ${{ inputs.publish }}

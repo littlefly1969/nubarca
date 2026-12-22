@@ -139,8 +139,8 @@ jobs:
       - name: Push images
         run: |
           set -euo pipefail
-          docker push '${{ steps.refs.outputs.runtime }}'
-          docker push '${{ steps.refs.outputs.openvino }}'
+          scripts/ghcr-push.sh '${{ steps.refs.outputs.runtime }}'
+          scripts/ghcr-push.sh '${{ steps.refs.outputs.openvino }}'
 
       - name: Record digests
         id: digests
@@ -232,7 +232,7 @@ jobs:
           ${{ steps.refs.outputs.sha }}
 
       - name: Push image
-        run: docker push '${{ steps.refs.outputs.frontend }}'
+        run: scripts/ghcr-push.sh '${{ steps.refs.outputs.frontend }}'
 
       - name: Record digest
         id: digest
