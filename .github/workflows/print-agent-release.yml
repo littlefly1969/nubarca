@@ -184,7 +184,7 @@ jobs:
             --build-arg RELEASE_VERSION="$VERSION" \
             --label org.opencontainers.image.source="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             -f deploy/Dockerfile.print-agent-bundle -t "$IMAGE" "$RELEASE"
-          docker push "$IMAGE"
+          scripts/ghcr-push.sh "$IMAGE"
           digest="$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')"
           repository="${IMAGE%:*}"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"

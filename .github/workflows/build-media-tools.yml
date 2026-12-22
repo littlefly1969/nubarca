@@ -85,7 +85,7 @@ jobs:
         id: push
         run: |
           set -euo pipefail
-          docker push '${{ steps.refs.outputs.image }}'
+          scripts/ghcr-push.sh '${{ steps.refs.outputs.image }}'
           digest="$(docker buildx imagetools inspect '${{ steps.refs.outputs.image }}' --format '{{.Manifest.Digest}}')"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 

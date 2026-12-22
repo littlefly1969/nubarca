@@ -91,7 +91,7 @@ test('validated bytes are published to GHCR before server-side activation', () =
   const bundleValidate = workflow.indexOf('deploy/validate-tv-apk-bundle.py');
   const upload = workflow.indexOf('actions/upload-artifact@v4');
   const imageVerify = workflow.indexOf('Verify APK bundle image before publication');
-  const push = workflow.indexOf("docker push '${{ steps.image.outputs.image }}'");
+  const push = workflow.indexOf("scripts/ghcr-push.sh '${{ steps.image.outputs.image }}'");
   assert.ok(build >= 0 && build < validate);
   assert.ok(validate < bundleValidate);
   assert.ok(bundleValidate < upload);

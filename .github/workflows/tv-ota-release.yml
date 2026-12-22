@@ -195,7 +195,7 @@ jobs:
 
       - name: Publish immutable OTA bundle image
         if: ${{ inputs.publish }}
-        run: docker push '${{ steps.image.outputs.image }}'
+        run: scripts/ghcr-push.sh '${{ steps.image.outputs.image }}'
 
       - name: Record OTA bundle digest
         if: ${{ inputs.publish }}
