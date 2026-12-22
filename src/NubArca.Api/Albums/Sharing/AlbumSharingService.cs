@@ -1046,6 +1046,11 @@ public sealed class AlbumSharingService : IAlbumSharingService
         }
 
         var members = DisplayableMembers().Where(x => x.AlbumId == grant.AlbumId);
+        if (query.Section is { } section)
+        {
+            var sectionId = section.SectionId;
+            members = members.Where(x => x.SectionId == sectionId);
+        }
         var oldestFirst = await _db.Albums.AsNoTracking()
             .Where(a => a.Id == grant.AlbumId)
             .Select(a => a.SortOldestFirst)
@@ -1236,7 +1241,7 @@ public sealed class AlbumSharingService : IAlbumSharingService
                 (ai, a) => new
                 {
                     ai.AlbumId, ai.FileItemId, ai.AddedAt, ai.AddedByUserId, a.OwnerUserId,
-                    AlbumItemId = ai.Id, ai.SortOrder, a.SortOldestFirst,
+                    AlbumItemId = ai.Id, ai.SortOrder, a.SortOldestFirst, ai.SectionId,
                 })
             .Join(_db.FileItems.AsNoTracking(),
                 x => x.FileItemId,
@@ -1250,6 +1255,7 @@ public sealed class AlbumSharingService : IAlbumSharingService
                     x.AlbumItemId,
                     x.SortOrder,
                     x.SortOldestFirst,
+                    x.SectionId,
                     TakenAt = f.EffectiveDateTaken,
                     AlbumOwnerUserId = x.OwnerUserId,
                     FileOwnerUserId = f.OwnerUserId,
@@ -1278,6 +1284,7 @@ public sealed class AlbumSharingService : IAlbumSharingService
                     AlbumItemId = x.AlbumItemId,
                     SortOrder = x.SortOrder,
                     SortOldestFirst = x.SortOldestFirst,
+                    SectionId = x.SectionId,
                     TakenAt = x.TakenAt,
                     AlbumOwnerUserId = x.AlbumOwnerUserId,
                     AddedByUserId = x.AddedByUserId,
@@ -1362,6 +1369,7 @@ public sealed class AlbumSharingService : IAlbumSharingService
     private sealed class MemberRow
     {
         public Guid AlbumId { get; set; }
+        public Guid? SectionId { get; set; }
         public Guid FileItemId { get; set; }
         public Guid AlbumItemId { get; set; }
         public int SortOrder { get; set; }

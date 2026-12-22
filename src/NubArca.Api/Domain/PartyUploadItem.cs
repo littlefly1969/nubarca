@@ -39,6 +39,15 @@ public class PartyUploadItem
     // content, and grouping a party's guests is not a feature.
     public Guid? PartyParticipantId { get; set; }
 
+    // Sent from the invitation BEFORE the party (always moderated, never
+    // counted against the live photo/video quotas).
+    public bool IsPreSubmission { get; set; }
+
+    // The personal invitation it was sent from, when it was. Provenance, not a
+    // foreign key: deleting an invitation must not take the moderation history
+    // of what it sent with it. Owner-facing only, as the invitation's label.
+    public Guid? PartyInvitationGroupId { get; set; }
+
     // Moderation state (see PartyUploadStatuses). Only "approved" is public/TV
     // visible; "pending" (awaiting owner approval), "hidden" (owner removed a
     // previously-visible item), "rejected" (owner declined a pending item), and

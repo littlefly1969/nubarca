@@ -263,6 +263,7 @@ public sealed class SqliteWebApplicationFactory : WebApplicationFactory<Program>
             services.AddScoped<IStorageAccountingService, StorageAccountingService>();
             services.AddScoped<IMetadataService, MetadataService>();
             services.AddScoped<IAlbumService, AlbumService>();
+            services.AddScoped<IAlbumSectionService, AlbumSectionService>();
             // Owner media lists + current selection. Mirrors Program.cs.
             services.AddScoped<NubArca.Api.MediaLists.IMediaListService,
                 NubArca.Api.MediaLists.MediaListService>();
@@ -325,6 +326,7 @@ public sealed class SqliteWebApplicationFactory : WebApplicationFactory<Program>
             services.AddSingleton<NubArca.Api.Party.IPartyGuestIdentity, NubArca.Api.Party.PartyGuestIdentity>();
             services.AddScoped<NubArca.Api.Party.IPartyParticipantService, NubArca.Api.Party.PartyParticipantService>();
             services.AddScoped<NubArca.Api.Party.IPartyUploadService, NubArca.Api.Party.PartyUploadService>();
+            services.AddScoped<NubArca.Api.Party.IPartyPreSubmissionService, NubArca.Api.Party.PartyPreSubmissionService>();
             services.AddScoped<NubArca.Api.Party.IPartyModerationService, NubArca.Api.Party.PartyModerationService>();
             // The face a detection confirmed, carried to the search. A singleton:
             // it holds key material and no state.

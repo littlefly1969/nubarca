@@ -18,6 +18,8 @@ import { AlbumSharedContentPanel } from '../albums/AlbumSharedContentPanel';
 import { AlbumCopyPanel } from '../albums/AlbumCopyPanel';
 import { AlbumUploadButton } from '../albums/AlbumUploadButton';
 import { AlbumCoverViewerAction, type AlbumCoverState } from '../albums/AlbumCoverViewerAction';
+import { AlbumSectionBar, useAlbumSections } from '../albums/AlbumSectionBar';
+import { AlbumSectionPickerModal } from '../albums/AlbumSectionPickerModal';
 import { MediaWorkspace } from '../media/workspace/MediaWorkspace';
 import { WorkspaceMenu } from '../media/workspace/WorkspaceMenu';
 import { useLibraryPhotoDestinations } from '../media/workspace/useLibraryPhotoDestinations';
@@ -72,7 +74,6 @@ export function AlbumDetailPage() {
   const [copyOpen, setCopyOpen] = useState(false);
   // Bumped when an upload batch into this album has arrived: the wall re-reads.
   const [uploadedToken, setUploadedToken] = useState(0);
-  const onUploadsLanded = useCallback(() => setUploadedToken((n) => n + 1), []);
   const abortRef = useRef<AbortController | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [orderBusy, setOrderBusy] = useState(false);
@@ -80,19 +81,31 @@ export function AlbumDetailPage() {
   // the owner usually finds the photos worth sending.
   const photoDestinations = useLibraryPhotoDestinations();
 
-  const source = useMemo<MediaWorkspaceSource>(
-    () => ({ kind: 'album', albumId: albumId ?? '' }),
-    [albumId],
-  );
-
   // `identity` is owned in state (source of truth), seeded ONCE from the URL.
   // Only the shareable subset is mirrored back to the URL, so session-only
   // filters (visual/GPS/dates/favorite/rating/collapse — kept out of the URL)
   // survive an Apply instead of being wiped by a URL round-trip.
   const initialParamsRef = useRef(searchParams);
   const [identity, setIdentity] = useState<MediaWorkspaceIdentity>(
-    () => identityFromUrlParams(source, initialParamsRef.current),
+    () => identityFromUrlParams({ kind: 'album', albumId: albumId ?? '' }, initialParamsRef.current),
   );
+
+  // The open subalbum (`?section=`) is part of the wall's source, so every
+  // request of the wall — page, navigation, window — carries it.
+  const section = identity.source.kind === 'album' ? identity.source.section ?? null : null;
+  const source = useMemo<MediaWorkspaceSource>(
+    () => section
+      ? { kind: 'album', albumId: albumId ?? '', section }
+      : { kind: 'album', albumId: albumId ?? '' },
+    [albumId, section],
+  );
+  const sections = useAlbumSections(albumId ?? '');
+  const reloadSections = sections.reload;
+  const onUploadsLanded = useCallback(() => {
+    setUploadedToken((n) => n + 1);
+    // New photos land in no subalbum: the chip counts change too.
+    reloadSections();
+  }, [reloadSections]);
 
   useEffect(() => {
     if (!albumId) return;
@@ -151,6 +164,28 @@ export function AlbumDetailPage() {
       setOrderBusy(false);
     }
   }, [identity, invalidateAuth, onIdentityChange, orderBusy, t]);
+
+  const selectSection = useCallback((next: string | null) => {
+    const nextSource: MediaWorkspaceSource = next
+      ? { kind: 'album', albumId: albumId ?? '', section: next }
+      : { kind: 'album', albumId: albumId ?? '' };
+    onIdentityChange({ ...identity, source: nextSource });
+  }, [albumId, identity, onIdentityChange]);
+
+  const sectionList = sections.list;
+  // «Move to subalbum» is offered only to whoever may curate the subalbums.
+  const renderSectionMove = useMemo(() => {
+    if (!sectionList?.canEdit || !albumId) return undefined;
+    return (fileItemIds: string[], done: (message: string | null) => void) => (
+      <AlbumSectionPickerModal
+        albumId={albumId}
+        sections={sectionList.sections}
+        fileItemIds={fileItemIds}
+        onClose={() => done(null)}
+        onMoved={(message) => { reloadSections(); done(message); }}
+      />
+    );
+  }, [albumId, sectionList, reloadSections]);
 
   const adoptCover = useCallback((next: AlbumCoverState) => {
     setStatus((prev) => prev.kind === 'ready'
@@ -213,6 +248,14 @@ export function AlbumDetailPage() {
         </div>
         {album.description && <p className="album-description">{album.description}</p>}
         {notice && <p className="muted" role="status" data-testid="album-detail-notice">{notice}</p>}
+        <AlbumSectionBar
+          albumId={album.id}
+          list={sections.list}
+          selected={section}
+          onSelect={selectSection}
+          onChanged={sections.reload}
+          onNotice={setNotice}
+        />
       </header>
 
       {/* ONE heavy media surface at a time. While the content manager is open
@@ -230,6 +273,7 @@ export function AlbumDetailPage() {
           showPhotoPresentation
           refreshToken={uploadedToken}
           photoDestinations={photoDestinations}
+          renderSectionMove={renderSectionMove}
           renderViewerTrailingActions={(fileItemId) => (
             <AlbumCoverViewerAction
               albumId={album.id}
@@ -265,7 +309,7 @@ export function AlbumDetailPage() {
         <AlbumSharedContentPanel
           allowPhotoText={canParty}
           albumId={albumId}
-          onClose={() => setContentOpen(false)}
+          onClose={() => { setContentOpen(false); reloadSections(); }}
           returnFocusRef={overflowButtonRef}
         />
       )}

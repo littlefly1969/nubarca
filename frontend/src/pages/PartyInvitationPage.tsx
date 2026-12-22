@@ -1,3 +1,4 @@
+import { PartyPreSubmissionCard } from '../party/PartyPreSubmissionCard';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import {
@@ -207,13 +208,20 @@ export function PartyInvitationPage() {
           eyebrow={eyebrow}
           footnote={t('partyRsvp.footnote')}
           onOpenPoster={setPoster}
-          after={showSummary && (
-            <PartyRsvpSummary
-              invitation={invitation}
-              phase={party.phase}
-              notice={replying ? null : notice}
-              onChange={invitation.canRespond ? () => setReplying(true) : undefined}
-            />
+          after={(
+            <>
+              {showSummary && (
+                <PartyRsvpSummary
+                  invitation={invitation}
+                  phase={party.phase}
+                  notice={replying ? null : notice}
+                  onChange={invitation.canRespond ? () => setReplying(true) : undefined}
+                />
+              )}
+              {party.phase === 'before' && token && (
+                <PartyPreSubmissionCard door={{ kind: 'invitation', token }} />
+              )}
+            </>
           )}
         >
           {/* While the party is on, arriving comes before everything: it is the

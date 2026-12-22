@@ -128,6 +128,11 @@ public class AlbumTransferItem
     // Display and technical metadata needed to view the media, snapshotted.
     public string Name { get; set; } = string.Empty;
 
+    // The NAME of the subalbum the item was in, snapshotted like the rest: the
+    // copy rebuilds the album's subalbums by name, as ordinary subalbums of
+    // the recipient's own. Null for an item in no subalbum.
+    public string? SectionName { get; set; }
+
     public string MimeType { get; set; } = string.Empty;
 
     public long SizeBytes { get; set; }

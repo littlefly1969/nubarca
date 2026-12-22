@@ -1966,3 +1966,80 @@ export function savePhotoText(endpoint: string, body: { text: string | null; lay
 export function getAlbumPhotoTexts(albumId: string, signal?: AbortSignal): Promise<(AlbumPhotoText & { fileItemId: string })[]> {
   return api(`/api/albums/${encodeURIComponent(albumId)}/photo-text`, { signal });
 }
+
+// --- Media sent from the invitation BEFORE the party ---
+//
+// Two public doors with one shape: the party's own link (its view token) and a
+// personal invitation. `open` false means the host offers nothing (no budget,
+// not the announced phase, or contributions not permitted) — the page then
+// shows no upload at all. Everything sent waits for the host's approval.
+
+export interface PartyPreSubmissionStatus {
+  open: boolean;
+  max: number;
+  used: number;
+  remaining: number;
+}
+
+export interface PartyPreSubmissionResult {
+  accepted: number;
+  rejected: number;
+  quotaRejected: number;
+  remaining: number;
+}
+
+export type PartySlideshowSource = 'mixed' | 'presubmitted' | 'live';
+
+export interface PartyPreSubmissionSettings {
+  maxPerGuest: number;
+  slideshowSource: PartySlideshowSource;
+  sectionId: string | null;
+  approvedCount: number;
+  pendingCount: number;
+}
+
+export const PARTY_PRESUBMISSION_MAX_PER_GUEST = 50;
+
+/** `kind` picks the door: the party's own link, or a personal invitation. */
+export type PartyPreSubmissionDoor = { kind: 'party' | 'invitation'; token: string };
+
+function preSubmissionPath(door: PartyPreSubmissionDoor): string {
+  const base = door.kind === 'party' ? '/api/party' : '/api/party-invitations';
+  return `${base}/${encodeURIComponent(door.token)}/presubmissions`;
+}
+
+export function getPartyPreSubmissionStatus(
+  door: PartyPreSubmissionDoor,
+  signal?: AbortSignal,
+): Promise<PartyPreSubmissionStatus> {
+  return api<PartyPreSubmissionStatus>(preSubmissionPath(door), { signal });
+}
+
+export function sendPartyPreSubmissions(
+  door: PartyPreSubmissionDoor,
+  files: File[],
+  signal?: AbortSignal,
+): Promise<PartyPreSubmissionResult> {
+  const form = new FormData();
+  for (const file of files) form.append('file', file, file.name);
+  return api<PartyPreSubmissionResult>(preSubmissionPath(door), { method: 'POST', formData: form, signal });
+}
+
+export function getPartyPreSubmissionSettings(
+  albumId: string,
+  signal?: AbortSignal,
+): Promise<PartyPreSubmissionSettings> {
+  return api<PartyPreSubmissionSettings>(`/api/albums/${albumId}/party-presubmission-settings`, { signal });
+}
+
+export function setPartyPreSubmissionSettings(
+  albumId: string,
+  patch: { maxPerGuest?: number; slideshowSource?: PartySlideshowSource },
+  signal?: AbortSignal,
+): Promise<PartyPreSubmissionSettings> {
+  return api<PartyPreSubmissionSettings>(`/api/albums/${albumId}/party-presubmission-settings`, {
+    method: 'PATCH',
+    json: patch,
+    signal,
+  });
+}

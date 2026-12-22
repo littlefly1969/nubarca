@@ -48,6 +48,9 @@ public class PartyAlbumLinkConfiguration : IEntityTypeConfiguration<PartyAlbumLi
         // column's default, so no existing party acquires a limit on dedications
         // it never had.
         builder.Property(p => p.MaxGuestbookEntriesPerParticipant).HasDefaultValue(0);
+        builder.Property(p => p.MaxPreSubmissionsPerGuest).HasDefaultValue(0);
+        builder.Property(p => p.SlideshowSource).IsRequired().HasMaxLength(16)
+            .HasDefaultValue(PartySlideshowSources.Mixed);
         builder.Property(p => p.MinChallengeIntervalSeconds).HasDefaultValue(PartyChallengeDefaults.MinIntervalSeconds);
         builder.Property(p => p.MaxChallengeIntervalSeconds).HasDefaultValue(PartyChallengeDefaults.MaxIntervalSeconds);
         builder.Property(p => p.VotesPerGuest).HasDefaultValue(PartyChallengeDefaults.VotesPerGuest);

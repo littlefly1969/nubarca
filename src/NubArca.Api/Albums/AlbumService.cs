@@ -326,6 +326,11 @@ public class AlbumService : IAlbumService
             .Where(ai => ai.AlbumId == albumId)
             .ExecuteDeleteAsync(cancellationToken);
 
+        // …then its subalbums, which only the memberships pointed at.
+        await _db.AlbumSections
+            .Where(s => s.AlbumId == albumId)
+            .ExecuteDeleteAsync(cancellationToken);
+
         // SHARE-ALBUM-01: and the SHARES, which carry the same FK Restrict.
         // Without this, deleting an album that has ever been shared — including
         // one whose shares were all revoked, since a revoke keeps the row for

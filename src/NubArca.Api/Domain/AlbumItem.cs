@@ -59,4 +59,10 @@ public class AlbumItem
     public string? PhotoText { get; set; }
     public NubArca.Api.Print.PhotoTextLayout? PhotoTextLayout { get; set; }
     public long PhotoTextVersion { get; set; }
+
+    // The album's SUBALBUM this photograph is in (AlbumSection), or null for
+    // none. Album-local like the photo text: it groups the membership, never
+    // the file, so it follows no file into another album and is never a tag.
+    // A subalbum that is deleted sets it back to null.
+    public Guid? SectionId { get; set; }
 }

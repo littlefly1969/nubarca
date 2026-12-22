@@ -135,7 +135,7 @@ describe('the contribution card (what this party takes)', () => {
     await userEvent.setup().click(screen.getByTestId('party-contributions-guestbook'));
 
     await waitFor(() => expect(onAlbumPartyUpdated).toHaveBeenCalled());
-    const body = fetchMock.calls[0]?.body ?? null;
+    const body = fetchMock.calls.find((c) => c.method === 'PATCH')?.body ?? null;
     // ONLY the book. Sending the whole current state back would work until two
     // people configured one party at once, at which point the second save would
     // quietly restore what the first had just changed.

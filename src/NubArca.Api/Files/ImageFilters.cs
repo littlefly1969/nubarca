@@ -67,6 +67,12 @@ public sealed record ImageFilters
     // by the collection service). Same shape and safety argument as AlbumId.
     public Guid? MediaListId { get; init; }
 
+    // A SUBALBUM of AlbumId (AlbumSection): only that subalbum's members, or —
+    // with AlbumUnsectioned — only the members in no subalbum. Meaningless
+    // without AlbumId, and ignored there.
+    public Guid? AlbumSectionId { get; init; }
+    public bool AlbumUnsectioned { get; init; }
+
     // Album MEMBERSHIP (distinct from AlbumId, which means "in THIS album"):
     // Assigned = in at least one album, Unassigned = in none, Any = no
     // constraint. Owner-safe because the FileItems it filters are already
@@ -153,6 +159,8 @@ public sealed record ImageFilters
         sb.Append("|dup="); sb.Append(CollapseDuplicates ? "1" : "0");
         sb.Append("|alb="); sb.Append(AlbumId?.ToString("D") ?? "");
         if (MediaListId is Guid listId) { sb.Append("|lst="); sb.Append(listId.ToString("D")); }
+        if (AlbumSectionId is Guid sectionId) { sb.Append("|sec="); sb.Append(sectionId.ToString("D")); }
+        else if (AlbumUnsectioned) sb.Append("|sec=none");
         sb.Append("|albm="); sb.Append(AlbumMembership switch
         {
             AlbumMembershipFilter.Assigned => "assigned",

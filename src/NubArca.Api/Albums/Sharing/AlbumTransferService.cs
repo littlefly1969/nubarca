@@ -1,3 +1,4 @@
+using NubArca.Api.Albums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NubArca.Api.Audit;
@@ -160,6 +161,13 @@ public sealed class AlbumTransferService : IAlbumTransferService
             UpdatedAt = now,
         };
 
+        // Which subalbum each item is in, by name: the copy keeps the structure.
+        var sectionNames = await _db.AlbumItems.AsNoTracking()
+            .Where(ai => ai.AlbumId == albumId && ai.SectionId != null)
+            .Join(_db.AlbumSections.AsNoTracking(), ai => ai.SectionId, s => (Guid?)s.Id,
+                (ai, s) => new { ai.FileItemId, s.Name })
+            .ToDictionaryAsync(x => x.FileItemId, x => x.Name, cancellationToken);
+
         var items = new List<AlbumTransferItem>(eligible.Count);
         for (var i = 0; i < eligible.Count; i++)
         {
@@ -177,6 +185,7 @@ public sealed class AlbumTransferService : IAlbumTransferService
                 Width = src.Width,
                 Height = src.Height,
                 EffectiveDateTaken = src.EffectiveDateTaken,
+                SectionName = sectionNames.GetValueOrDefault(src.FileItemId),
             });
         }
 
@@ -540,6 +549,28 @@ public sealed class AlbumTransferService : IAlbumTransferService
                     .ToListAsync(cancellationToken),
                 StringComparer.Ordinal);
 
+            // The album's subalbums, rebuilt by name in the order they first
+            // appear, as ordinary subalbums of the recipient's own album.
+            var sections = new Dictionary<string, Guid>();
+            foreach (var sectionName in manifest.Select(m => AlbumSectionService.Normalize(m.SectionName))
+                         .OfType<string>())
+            {
+                var key = AlbumSectionService.NameKeyOf(sectionName);
+                if (sections.ContainsKey(key) || sections.Count >= AlbumSectionLimits.MaxSectionsPerAlbum) continue;
+                var section = new AlbumSection
+                {
+                    Id = Guid.NewGuid(),
+                    AlbumId = album.Id,
+                    Name = sectionName,
+                    NameKey = key,
+                    SortOrder = sections.Count + 1,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                };
+                _db.AlbumSections.Add(section);
+                sections[key] = section.Id;
+            }
+
             for (var i = 0; i < manifest.Count; i++)
             {
                 var snap = manifest[i];
@@ -578,6 +609,8 @@ public sealed class AlbumTransferService : IAlbumTransferService
                     AddedByUserId = recipientUserId,
                     SortOrder = i,
                     AddedAt = now,
+                    SectionId = AlbumSectionService.Normalize(snap.SectionName) is string sn
+                        && sections.TryGetValue(AlbumSectionService.NameKeyOf(sn), out var sid) ? sid : null,
                 });
 
                 if (transfer.CoverTransferItemId == snap.Id)

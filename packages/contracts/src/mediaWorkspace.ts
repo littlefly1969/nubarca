@@ -27,10 +27,12 @@ export const DEFAULT_MEDIA_LIMIT = 50;
 
 // Which collection the workspace is browsing. `album` carries the album id,
 // `list` one of the owner's media lists; the backend predicate is the only thing
-// that differs between the sources.
+// that differs between the sources. An album may be narrowed to one of its
+// subalbums (`section` = its id) or to the photos in none (`'none'`); absent
+// means the whole album, so a client that never sets it is unchanged.
 export type MediaWorkspaceSource =
   | { kind: 'library' }
-  | { kind: 'album'; albumId: string }
+  | { kind: 'album'; albumId: string; section?: string }
   | { kind: 'list'; listId: string };
 
 // Primary in-workspace navigation: the "Tutti | Foto | Video" tabs.
@@ -242,6 +244,7 @@ export function queryToWire(
     direction: identity.direction,
     limit,
     cursor: cursor ?? undefined,
+    section: identity.source.kind === 'album' ? identity.source.section : undefined,
   };
 
   if (identity.mediaKind === 'image') {
@@ -276,8 +279,10 @@ export function queryToWire(
 // filters ONLY on the video tab, so switching kinds always changes it.
 export function queryFingerprint(identity: MediaWorkspaceIdentity): string {
   const { common, photo, video } = identity.filters;
+  // A subalbum is a different result set: its cursors must never mix with the
+  // whole album's.
   const source = identity.source.kind === 'album'
-    ? `album:${identity.source.albumId}`
+    ? `album:${identity.source.albumId}${identity.source.section ? `:section:${identity.source.section}` : ''}`
     : identity.source.kind === 'list' ? `list:${identity.source.listId}` : 'library';
   const parts: unknown[] = [
     source,
