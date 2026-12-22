@@ -70,6 +70,13 @@ public class PartyParticipant
     public int SubmittedGuestbookCount { get; set; }
 
     /// <summary>
+    /// Media this browser sent from the party's link BEFORE the party (the
+    /// "sent before" subalbum). Its own budget, separate from the live photo
+    /// and video quotas; a rejection never gives a slot back.
+    /// </summary>
+    public int PreSubmissionCount { get; set; }
+
+    /// <summary>
     /// Set when this row was folded into the browser's single identity for this
     /// party during the legacy-cookie migration, and is therefore no longer
     /// reachable by any lookup.

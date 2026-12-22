@@ -47,6 +47,11 @@ public static class AuditActions
     // carries safe counts only (requested/succeeded/skipped), never file ids en masse.
     public const string AlbumItemsBulkAdd = "album.items_bulk_add";
     public const string AlbumItemsBulkRemove = "album.items_bulk_remove";
+    // Subalbums (album-local groups). Metadata: counts and the subalbum id only.
+    public const string AlbumSectionCreate = "album.section_create";
+    public const string AlbumSectionUpdate = "album.section_update";
+    public const string AlbumSectionDelete = "album.section_delete";
+    public const string AlbumSectionAssign = "album.section_assign";
 
     // Owner media lists. Metadata carries safe counts only, never file ids or
     // list names. The current selection's add/remove/clear are deliberately not
@@ -285,6 +290,9 @@ public static class AuditActions
     // Anonymous party upload batch (aggregate counts only; never the token/hash,
     // storage keys, paths, or raw metadata).
     public const string PartyUpload = "party.upload";
+    // Media sent from the invitation before the party. Counts only.
+    public const string PartyPreSubmission = "party.presubmission";
+    public const string PartyPreSubmissionSettings = "party.presubmission_settings";
     // Owner-side moderation of guest party uploads (album + file id only; never
     // the token/hash, storage keys, paths, or raw metadata).
     public const string PartyUploadHide = "party.upload.hide";

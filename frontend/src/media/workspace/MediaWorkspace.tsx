@@ -94,6 +94,11 @@ interface Props {
   // The album page's last viewer action for the item on screen (its «Set as
   // album cover»). Absent everywhere else, so the library viewer is unchanged.
   renderViewerTrailingActions?(fileItemId: string): ReactNode;
+  // The album page's «Move to subalbum» chooser for the current picks, supplied
+  // only when the caller may curate the album's subalbums. `done` closes it; a
+  // message means photos moved: it is announced, the picks are cleared and the
+  // wall re-reads (a moved photo may no longer belong to the open subalbum).
+  renderSectionMove?(fileItemIds: string[], done: (message: string | null) => void): ReactNode;
 }
 
 export function MediaWorkspace({
@@ -107,6 +112,7 @@ export function MediaWorkspace({
   preselectedAlbumId,
   refreshToken,
   renderViewerTrailingActions,
+  renderSectionMove,
 }: Props) {
   const { t, tn } = useI18n();
   const { invalidateAuth } = useAuth();
@@ -178,6 +184,7 @@ export function MediaWorkspace({
   const [listPickerOpen, setListPickerOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [trayOpen, setTrayOpen] = useState(false);
+  const [sectionMoveIds, setSectionMoveIds] = useState<string[] | null>(null);
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
@@ -336,6 +343,7 @@ export function MediaWorkspace({
 
   // ---- keyboard: Escape clears selection; Ctrl/Cmd+A selects loaded ---------
   const anyOverlayOpen = viewer.isOpen || sheetOpen || trashOpen || pickerOpen || listPickerOpen || trayOpen
+    || sectionMoveIds !== null
     || moveToPersonal.isOpen || moveToExcluded.isOpen;
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -481,11 +489,17 @@ export function MediaWorkspace({
   const actionModel = useMemo(() => {
     const model = buildMediaSelectionActions({ capabilities, permissions: perms.all });
     const supplied = new Set<string>(photoDestinations.map((d) => d.id));
+    // «Move to subalbum» moves photos WITHIN this album, so it sits with the
+    // other Move destinations, and only where the page supplied its chooser.
+    const sectionMove = renderSectionMove && source.kind === 'album' && capabilities.canRemoveFromCurrentAlbum
+      ? [{ id: 'album-section' as const, labelKey: 'albumSections.moveAction' as const, icon: 'albums' as const }]
+      : [];
     return {
       ...model,
+      moveTo: [...sectionMove, ...model.moveTo],
       addTo: model.addTo.filter((a) => a.id === 'album' || a.id === 'list' || supplied.has(a.id)),
     };
-  }, [capabilities, perms.all, photoDestinations]);
+  }, [capabilities, perms.all, photoDestinations, renderSectionMove, source.kind]);
 
   // Bind the live selection to the page-supplied photo-only destinations so the
   // page never reaches inside the workspace's selection.
@@ -524,6 +538,7 @@ export function MediaWorkspace({
       case 'excluded': moveToExcluded.open([...selection.selected]); break;
       case 'trash': setTrashOpen(true); break;
       case 'album': setPickerOpen(true); break;
+      case 'album-section': setSectionMoveIds([...selection.selected]); break;
       case 'print': {
         // The print studio, composing its sheets from the selected photographs.
         const path = printStudioPath([...selection.selected], selectedItems,
@@ -799,6 +814,15 @@ export function MediaWorkspace({
           }}
         />
       )}
+
+      {sectionMoveIds !== null && renderSectionMove?.(sectionMoveIds, (msg) => {
+        setSectionMoveIds(null);
+        if (msg === null) return;
+        selection.clear();
+        setNotice(msg);
+        announce(msg);
+        ws.refresh();
+      })}
 
       {listPickerOpen && (
         <ListPickerModal

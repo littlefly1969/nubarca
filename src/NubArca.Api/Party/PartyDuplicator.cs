@@ -159,8 +159,33 @@ public sealed class PartyDuplicator : IPartyDuplicator
             var items = await _db.AlbumItems.AsNoTracking()
                 .Where(i => i.AlbumId == albumId)
                 .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
-                .Select(i => new { i.FileItemId, i.SortOrder })
+                .Select(i => new { i.FileItemId, i.SortOrder, i.SectionId })
                 .ToListAsync(cancellationToken);
+
+            // The host's own subalbums travel with the membership. The product's
+            // "sent before the party" one does not: what guests sent belongs to
+            // that party, so its photographs arrive in the copy unfiled.
+            var sectionMap = new Dictionary<Guid, Guid>();
+            var sourceSections = await _db.AlbumSections.AsNoTracking()
+                .Where(s => s.AlbumId == albumId && s.SystemKey == null)
+                .OrderBy(s => s.SortOrder)
+                .ToListAsync(cancellationToken);
+            foreach (var sourceSection in sourceSections)
+            {
+                var copy = new AlbumSection
+                {
+                    Id = Guid.NewGuid(),
+                    AlbumId = album.Id,
+                    Name = sourceSection.Name,
+                    NameKey = sourceSection.NameKey,
+                    SortOrder = sourceSection.SortOrder,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                };
+                _db.AlbumSections.Add(copy);
+                sectionMap[sourceSection.Id] = copy.Id;
+            }
+
             foreach (var item in items)
             {
                 _db.AlbumItems.Add(new AlbumItem
@@ -171,6 +196,8 @@ public sealed class PartyDuplicator : IPartyDuplicator
                     SortOrder = item.SortOrder,
                     AddedAt = now,
                     AddedByUserId = ownerUserId,
+                    SectionId = item.SectionId is Guid sid && sectionMap.TryGetValue(sid, out var mapped)
+                        ? mapped : null,
                 });
             }
 
@@ -343,6 +370,11 @@ public sealed class PartyDuplicator : IPartyDuplicator
                     MaxVideoUploadsPerParticipant = sourceLink.MaxVideoUploadsPerParticipant,
                     MaxMessagesPerParticipant = sourceLink.MaxMessagesPerParticipant,
                     MaxGuestbookEntriesPerParticipant = sourceLink.MaxGuestbookEntriesPerParticipant,
+                    // The pre-party budget and what the slideshow plays are how
+                    // the evening is run, copied like the switches above. What
+                    // guests already SENT is not: it belongs to that party.
+                    MaxPreSubmissionsPerGuest = sourceLink.MaxPreSubmissionsPerGuest,
+                    SlideshowSource = sourceLink.SlideshowSource,
                     GameEnabled = sourceLink.GameEnabled,
                     PriorityVotingEnabled = sourceLink.PriorityVotingEnabled,
                     MinChallengeIntervalSeconds = sourceLink.MinChallengeIntervalSeconds,

@@ -1002,6 +1002,7 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     builder.Services.AddScoped<IStorageAccountingService, StorageAccountingService>();
     builder.Services.AddScoped<IMetadataService, MetadataService>();
     builder.Services.AddScoped<IAlbumService, AlbumService>();
+    builder.Services.AddScoped<IAlbumSectionService, AlbumSectionService>();
     builder.Services.AddScoped<NubArca.Api.MediaLists.IMediaListService, NubArca.Api.MediaLists.MediaListService>();
     builder.Services.AddScoped<NubArca.Api.MediaLists.IAlbumSelectionService, NubArca.Api.MediaLists.AlbumSelectionService>();
     // SHARE-ALBUM-01: live album sharing. The resolver is the single gate for
@@ -1093,6 +1094,7 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     builder.Services.AddSingleton<NubArca.Api.Party.IPartyGuestIdentity, NubArca.Api.Party.PartyGuestIdentity>();
     builder.Services.AddScoped<NubArca.Api.Party.IPartyParticipantService, NubArca.Api.Party.PartyParticipantService>();
     builder.Services.AddScoped<NubArca.Api.Party.IPartyUploadService, NubArca.Api.Party.PartyUploadService>();
+    builder.Services.AddScoped<NubArca.Api.Party.IPartyPreSubmissionService, NubArca.Api.Party.PartyPreSubmissionService>();
     builder.Services.AddScoped<NubArca.Api.Party.IPartyModerationService, NubArca.Api.Party.PartyModerationService>();
     // The face a detection confirmed, carried to the search. A singleton:
     // it holds key material and no state.
@@ -1752,6 +1754,7 @@ app.MapPartyEndpoints();
 app.MapPartyOwnerEndpoints();
 app.MapPartyGuestbookEndpoints();
 app.MapPartyInvitationEndpoints();
+app.MapPartyPreSubmissionEndpoints();
 app.MapPartyGuestDirectoryEndpoints();
 app.MapPartyAttendanceEndpoints();
 app.MapPartyGameEndpoints();
@@ -1801,6 +1804,7 @@ app.MapLithophaneEndpoints();
 // (party-settings, party-uploads) are deliberately NOT part of that module
 // — they stay here as Party feature endpoints.
 app.MapAlbumEndpoints();
+app.MapAlbumSectionEndpoints();
 app.MapMediaListEndpoints();
 app.MapAlbumSelectionEndpoints();
 

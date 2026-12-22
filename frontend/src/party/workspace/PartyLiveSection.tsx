@@ -14,6 +14,7 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { mainMediaSource } from '../partyModel';
 import { absoluteGuestUrl } from './PartyShareCard';
 import { PartyGuestbookLivePanel } from './PartyGuestbookLivePanel';
+import { PartyPreSubmissionPanel } from './PartyPreSubmissionPanel';
 import {
   attentionBodyKey,
   attentionBodyPluralKey,
@@ -99,6 +100,10 @@ export function PartyLiveSection({
       ))}
 
       <RightNow party={party} albumParty={albumParty} moderation={moderation} />
+
+      {/* What the television plays: what guests sent before, the party's own,
+          or both in proportion. The panel stays away for whoever cannot set it. */}
+      {liveAlbumId && <PartyPreSubmissionPanel albumId={liveAlbumId} show="slideshow" />}
 
       {/* The book on the room's phones and on the television. The server
           decides whether there is anything to control and who may. */}

@@ -433,3 +433,17 @@ test('semantic exit resets every previous sort and direction while physical tran
     }
   }
 });
+
+// ── subalbums ───────────────────────────────────────────────────────────────
+
+test('an album narrowed to a subalbum sends it, and is a different query', () => {
+  const whole = identity((i) => { i.source = ALBUM; });
+  const inSection = identity((i) => { i.source = { ...ALBUM, section: 'sec-1' }; });
+  const inNone = identity((i) => { i.source = { ...ALBUM, section: 'none' }; });
+  assert.equal(wire(whole), 'kind=all&sort=datetaken&direction=desc&limit=50');
+  assert.equal(wire(inSection), 'kind=all&sort=datetaken&direction=desc&limit=50&section=sec-1');
+  assert.equal(wire(inNone, 'c1'), 'kind=all&sort=datetaken&direction=desc&limit=50&cursor=c1&section=none');
+  // Cursors of the whole album and of a subalbum must never mix.
+  assert.notEqual(queryFingerprint(whole), queryFingerprint(inSection));
+  assert.notEqual(queryFingerprint(inSection), queryFingerprint(inNone));
+});

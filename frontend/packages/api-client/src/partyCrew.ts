@@ -316,6 +316,8 @@ import type {
   PartyRsvpQuestion,
   PartyRsvpQuestionWrite,
   PartyUploadList,
+  PartyPreSubmissionSettings,
+  PartySlideshowSource,
 } from './party';
 import { asPartyGuestbookLiveConflict } from './party';
 import type { AlbumDetail, AlbumItemSummary } from './albums';
@@ -385,6 +387,17 @@ export function partyCrewRoutes(partyId: string) {
         json: { enabled, uploadEnabled, requireUploadApproval, requireMessageApproval },
         signal,
       }),
+
+    /* Media sent before the party: the source needs screens.manage, the budget contributions.configure. */
+    getPartyPreSubmissionSettings: (_a: string, signal?: AbortSignal): Promise<PartyPreSubmissionSettings> =>
+      api<PartyPreSubmissionSettings>(`${at}/presubmission-settings`, { signal }),
+
+    setPartyPreSubmissionSettings: (
+      _a: string,
+      patch: { maxPerGuest?: number; slideshowSource?: PartySlideshowSource },
+      signal?: AbortSignal,
+    ): Promise<PartyPreSubmissionSettings> =>
+      api<PartyPreSubmissionSettings>(`${at}/presubmission-settings`, { method: 'PATCH', json: patch, signal }),
 
     setPartySlideshowSettings: (
       _a: string,

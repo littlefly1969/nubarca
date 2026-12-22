@@ -68,12 +68,19 @@ public static class MediaNavigationEndpoints
         [FromQuery] public bool? HasAudio { get; set; }
         [FromQuery] public string? Target { get; set; }
         [FromQuery] public bool? Before { get; set; }
+        [FromQuery] public string? Section { get; set; }
 
         public bool TryBind(HttpContext context, out MediaCollectionQuery query, out string? error)
         {
+            query = null!;
+            if (!AlbumSectionSelector.TryParse(Section, out var section))
+            {
+                error = "'section' must be 'none' or a subalbum id.";
+                return false;
+            }
             MediaCollectionSource source =
                 context.Request.RouteValues.TryGetValue("albumId", out var value)
-                    ? new MediaCollectionSource.Album(Guid.Parse(value!.ToString()!))
+                    ? new MediaCollectionSource.Album(Guid.Parse(value!.ToString()!), section)
                     : context.Request.RouteValues.TryGetValue("listId", out var list)
                         ? new MediaCollectionSource.List(Guid.Parse(list!.ToString()!))
                         : new MediaCollectionSource.Library();

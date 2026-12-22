@@ -2,6 +2,7 @@ export * from './client';
 export * from './auth';
 export * from './permissions';
 export * from './albums';
+export * from './albumSections';
 export * from './albumSharing';
 export * from './albumTransfers';
 export * from './folders';

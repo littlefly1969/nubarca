@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   ApiError,
   getSharedAlbum,
@@ -13,6 +13,8 @@ import { AlbumSharedContentPanel } from '../albums/AlbumSharedContentPanel';
 import { SharedAlbumBrowser } from '../albums/SharedAlbumBrowser';
 import { AlbumUploadButton } from '../albums/AlbumUploadButton';
 import { getAlbumExperienceCapabilities } from '../albums/albumCapabilities';
+import { AlbumSectionBar, useAlbumSections } from '../albums/AlbumSectionBar';
+import { AlbumSectionPickerModal } from '../albums/AlbumSectionPickerModal';
 
 // The recipient's view of ONE live shared album.
 //
@@ -59,7 +61,36 @@ export function SharedAlbumDetailPage() {
   // A new key re-reads the wall once an upload batch into this album arrived,
   // without the whole page going back to "loading".
   const [wallKey, setWallKey] = useState(0);
-  const onUploadsLanded = useCallback(() => setWallKey((n) => n + 1), []);
+  // Subalbums: the open one is kept in the address (`?section=`) so a reload
+  // lands on it. Curating them is the server's `canEdit`, as everything else.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const section = searchParams.get('section');
+  const sections = useAlbumSections(albumId ?? '');
+  const reloadSections = sections.reload;
+  const selectSection = useCallback((next: string | null) => {
+    setSearchParams((prev) => {
+      const sp = new URLSearchParams(prev);
+      if (next) sp.set('section', next); else sp.delete('section');
+      return sp;
+    }, { replace: true });
+  }, [setSearchParams]);
+  const sectionList = sections.list;
+  const renderSectionMove = useMemo(() => {
+    if (!sectionList?.canEdit || !albumId) return undefined;
+    return (fileItemIds: string[], done: (message: string | null) => void) => (
+      <AlbumSectionPickerModal
+        albumId={albumId}
+        sections={sectionList.sections}
+        fileItemIds={fileItemIds}
+        onClose={() => done(null)}
+        onMoved={(message) => { reloadSections(); done(message); }}
+      />
+    );
+  }, [albumId, sectionList, reloadSections]);
+  const onUploadsLanded = useCallback(() => {
+    setWallKey((n) => n + 1);
+    reloadSections();
+  }, [reloadSections]);
 
   const load = useCallback(() => {
     if (!albumId) return;
@@ -196,6 +227,14 @@ export function SharedAlbumDetailPage() {
           </div>
         </div>
         {notice && <p className="inline-error" role="status" data-testid="shared-album-notice">{notice}</p>}
+        <AlbumSectionBar
+          albumId={albumId}
+          list={sections.list}
+          selected={section}
+          onSelect={selectSection}
+          onChanged={reloadSections}
+          onNotice={setNotice}
+        />
       </header>
 
       {/* ONE heavy media surface at a time — the same rule as the owner's album
@@ -210,6 +249,8 @@ export function SharedAlbumDetailPage() {
           capabilities={capabilities}
           onItemsChanged={load}
           onNotice={setNotice}
+          section={section}
+          renderSectionMove={renderSectionMove}
           cover={{
             state: { version: current.version, coverFileItemId: current.coverFileItemId },
             onChange: (next) => setStatus((prev) => prev.kind === 'ready'
@@ -234,7 +275,7 @@ export function SharedAlbumDetailPage() {
       {curateOpen && (
         <AlbumSharedContentPanel
           albumId={albumId}
-          onClose={() => { setCurateOpen(false); load(); }}
+          onClose={() => { setCurateOpen(false); load(); reloadSections(); }}
           returnFocusRef={curateButtonRef}
         />
       )}

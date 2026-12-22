@@ -32,6 +32,10 @@ export type MediaSelectionActionId =
   | 'excluded'
   | 'trash'
   | 'album'
+  // Into one of the current album's subalbums. Not part of the generated model:
+  // the album page supplies it only when the caller may curate (see
+  // MediaWorkspace's `renderSectionMove`).
+  | 'album-section'
   | 'plates'
   | 'lithophanes'
   | 'cutout';

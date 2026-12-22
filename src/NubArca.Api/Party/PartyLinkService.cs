@@ -488,7 +488,7 @@ public sealed class PartyLinkService : IPartyLinkService
                 {
                     p.AlbumId, p.Id, p.CreatedAt, p.UploadEnabled, p.UploadTokenHash,
                     p.SlideshowMessagesEnabled, p.GuestbookEnabled,
-                    p.PhotoSlideSeconds, p.MaxVideoSlideSeconds,
+                    p.PhotoSlideSeconds, p.MaxVideoSlideSeconds, p.SlideshowSource, p.PartyId,
                 })
             .ToListAsync(cancellationToken);
 
@@ -504,7 +504,9 @@ public sealed class PartyLinkService : IPartyLinkService
             result[group.Key] = new PartyLinkUrls(
                 BuildPartyUrl(DeriveToken(latest.Id)),
                 uploadUrl,
-                new PartySlideshowTimingDto(latest.PhotoSlideSeconds, latest.MaxVideoSlideSeconds));
+                new PartySlideshowTimingDto(latest.PhotoSlideSeconds, latest.MaxVideoSlideSeconds),
+                latest.SlideshowSource,
+                latest.PartyId);
         }
         return result;
     }

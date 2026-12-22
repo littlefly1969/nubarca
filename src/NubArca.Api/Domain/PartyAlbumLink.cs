@@ -218,6 +218,22 @@ public class PartyAlbumLink
     /// </summary>
     public int MaxGuestbookEntriesPerParticipant { get; set; }
 
+    /// <summary>
+    /// Media ONE guest may send from the invitation BEFORE the party — photos
+    /// and videos counted together. 0, the default and what every party before
+    /// this column meant, means the invitation offers no upload at all. Counted
+    /// per personal invitation, and per browser on the party's own link.
+    /// </summary>
+    public int MaxPreSubmissionsPerGuest { get; set; }
+
+    /// <summary>
+    /// What the party's slideshow plays, chosen by the regia: everything
+    /// (<see cref="PartySlideshowSources.Mixed"/>, the default — media sent
+    /// before the party interleaved in proportion with the party's own), only
+    /// what was sent before, or only the party's own.
+    /// </summary>
+    public string SlideshowSource { get; set; } = PartySlideshowSources.Mixed;
+
     public bool GameEnabled { get; set; }
 
     /// <summary>
@@ -315,4 +331,18 @@ public static class PartySlideshowDefaults
 
     public static bool IsValidQuota(int value)
         => value >= MinQuota && value <= MaxQuota;
+}
+
+public static class PartySlideshowSources
+{
+    /// <summary>Both pools, interleaved in proportion to their sizes.</summary>
+    public const string Mixed = "mixed";
+
+    /// <summary>Only media in the party's "sent before" subalbum.</summary>
+    public const string PreSubmitted = "presubmitted";
+
+    /// <summary>Only the party's own media, everything else in the album.</summary>
+    public const string Live = "live";
+
+    public static bool IsKnown(string? value) => value is Mixed or PreSubmitted or Live;
 }

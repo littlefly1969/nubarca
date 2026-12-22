@@ -74,6 +74,13 @@ public class PartyInvitationGroup
 
     public DateTime CapabilityIssuedAt { get; set; }
 
+    /// <summary>
+    /// Media this invitation sent BEFORE the party. Counted on the invitation,
+    /// not on a browser, so the budget follows the invitation to every phone
+    /// it is opened on. A rejection never gives a slot back.
+    /// </summary>
+    public int PreSubmissionCount { get; set; }
+
     public int Version { get; set; } = 1;
 
     public DateTime CreatedAt { get; set; }

@@ -214,6 +214,25 @@ describe('unified semantic media results', () => {
     expect(mock.calls.some((c) => c.url.includes('/api/images'))).toBe(true);
   });
 
+  it('keeps a visual search inside the subalbum open in the album', async () => {
+    const mock = installFetchMock({
+      'GET /api/images': () => jsonResponse({
+        items: [], limit: 50, offset: 0, count: 0, nextCursor: null, hasMore: false,
+        total: 0, semanticActive: true, semanticStatus: 'ok',
+      }),
+    });
+    const inSection: MediaWorkspaceSource = { kind: 'album', albumId: 'alb-1', section: 'sec-1' };
+    renderWorkspace(
+      withVisualQuery({ ...emptyIdentity(inSection), mediaKind: 'image' }, 'neve'),
+      inSection,
+    );
+
+    await waitFor(() => expect(mock.calls.some((c) => c.url.includes('/api/images'))).toBe(true));
+    const url = new URL(mock.calls.find((c) => c.url.includes('/api/images'))!.url, 'http://x');
+    expect(url.searchParams.get('albumId')).toBe('alb-1');
+    expect(url.searchParams.get('section')).toBe('sec-1');
+  });
+
   it('shows a temporal indicator on video matches and none on photos', async () => {
     installFetchMock({
       'GET /api/media/semantic': () =>

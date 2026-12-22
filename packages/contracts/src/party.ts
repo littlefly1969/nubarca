@@ -552,6 +552,10 @@ export interface PartyUploadItem {
   thumbnailUrl: string;
   uploadedAt: string;
   moderatedAt: string | null;
+  /** Sent from the invitation before the party. Absent from older servers. */
+  isPreSubmission?: boolean;
+  /** The personal invitation's own label, when it was sent from one (owner-private). */
+  invitationLabel?: string | null;
 }
 
 export interface PartyUploadList {

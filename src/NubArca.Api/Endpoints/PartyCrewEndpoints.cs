@@ -285,6 +285,45 @@ public static class PartyCrewEndpoints
                     links, ctx.OwnerUserId, albumId, body, ct)))
             .WithName("SetPartyCrewSlideshowSettings");
 
+        // MEDIA SENT BEFORE THE PARTY, from the crew's side. Two decisions with
+        // two keys: what the slideshow PLAYS is the screen in the room
+        // (`screens.manage`, which the director holds); how many photographs a
+        // guest may send from the invitation is the host's standing decision
+        // about contributions (`contributions.configure`). Reading needs either.
+        app.MapGet("/api/party-crew/parties/{partyId:guid}/presubmission-settings", (
+            Guid partyId,
+            HttpContext http,
+            [FromServices] IPartyCrewAccessResolver resolver,
+            [FromServices] IPartyPreSubmissionService presubmissions,
+            CancellationToken ct) =>
+            WithAlbum(http, partyId, resolver, null, ct, async (ctx, albumId) =>
+            {
+                if (!ctx.Can(PartyCrewCapabilities.ScreensManage) && !ctx.Can(PartyCrewCapabilities.ContributionsConfigure))
+                    return Results.NotFound();
+                var settings = await presubmissions.GetSettingsAsync(ctx.OwnerUserId, albumId, ct);
+                return settings is null ? Results.NotFound() : Results.Ok(settings);
+            })).WithName("GetPartyCrewPreSubmissionSettings");
+
+        app.MapMethods("/api/party-crew/parties/{partyId:guid}/presubmission-settings", ["PATCH"], (
+            Guid partyId,
+            HttpContext http,
+            [FromServices] IPartyCrewAccessResolver resolver,
+            [FromServices] IPartyPreSubmissionService presubmissions,
+            [FromServices] IAuditLogger audit,
+            [FromBody] PartyPreSubmissionSettingsRequest? body,
+            CancellationToken ct) =>
+            WithAlbum(http, partyId, resolver, null, ct, (ctx, albumId) =>
+            {
+                if (body?.SlideshowSource is not null && !ctx.Can(PartyCrewCapabilities.ScreensManage))
+                    return Task.FromResult(Results.NotFound());
+                if (body?.MaxPerGuest is not null && !ctx.Can(PartyCrewCapabilities.ContributionsConfigure))
+                    return Task.FromResult(Results.NotFound());
+                if (!ctx.Can(PartyCrewCapabilities.ScreensManage) && !ctx.Can(PartyCrewCapabilities.ContributionsConfigure))
+                    return Task.FromResult(Results.NotFound());
+                return PartyPreSubmissionEndpoints.SetSettingsAsync(
+                    presubmissions, audit, ctx.OwnerUserId, Actor(ctx), albumId, body, Ip(http), ct);
+            })).WithName("SetPartyCrewPreSubmissionSettings");
+
         // WHICH CONTRIBUTIONS THE PARTY TAKES. `contributions.configure` and
         // nothing else: a REGISTA moderates what guests left and does not
         // decide whether they may leave it, so this route answers them the same

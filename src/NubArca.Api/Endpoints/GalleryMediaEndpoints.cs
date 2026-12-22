@@ -89,6 +89,9 @@ public static class GalleryMediaEndpoints
             [FromQuery] DateTime? dateTakenTo,
             [FromQuery] bool? collapseDuplicates,
             [FromQuery] Guid? albumId,
+            // A subalbum of albumId ("none" = in no subalbum). Physical, like
+            // albumId: it shrinks the candidates before any ranking.
+            [FromQuery] string? section,
             [FromQuery] string? albumMembership,
             [FromQuery] Guid? similarTo,
             [FromQuery] string? includePeople,
@@ -165,6 +168,12 @@ public static class GalleryMediaEndpoints
                 });
             }
 
+            if (!NubArca.Api.Media.AlbumSectionSelector.TryParse(section, out var imagesSection)
+                || (imagesSection is not null && albumId is null))
+            {
+                return Results.BadRequest(new { error = "'section' must be a subalbum id or 'none', with 'albumId'." });
+            }
+
             // Album constraint: owner-validate up front so a foreign/missing album is a
             // clean 404 (no existence leak) rather than a silently-empty gallery.
             if (albumId is Guid constrainAlbumId)
@@ -195,6 +204,8 @@ public static class GalleryMediaEndpoints
             {
                 FolderId = folderId,
                 AlbumId = albumId,
+                AlbumSectionId = imagesSection?.SectionId,
+                AlbumUnsectioned = imagesSection is { SectionId: null },
                 AlbumMembership = membership,
                 SimilarToFileId = similarTo,
                 RestrictToFileIds = restrictToFileIds,
@@ -602,6 +613,8 @@ public static class GalleryMediaEndpoints
             // what a client had to do without this — is a wrong result
             // presented as a right one.
             [FromQuery] Guid? albumId,
+            // A subalbum of albumId ("none" = in no subalbum), physical too.
+            [FromQuery] string? section,
             HttpContext httpContext,
             [FromServices] NubArca.Api.Media.Semantic.MediaSemanticSearchService semantic,
             [FromServices] IAlbumService albums,
@@ -645,6 +658,12 @@ public static class GalleryMediaEndpoints
                 return Results.BadRequest(new { error = semanticMembershipError });
             }
 
+            if (!NubArca.Api.Media.AlbumSectionSelector.TryParse(section, out var semanticSection)
+                || (semanticSection is not null && albumId is null))
+            {
+                return Results.BadRequest(new { error = "'section' must be a subalbum id or 'none', with 'albumId'." });
+            }
+
             // OWNERSHIP FIRST. An unowned or missing album is a plain
             // not-found, indistinguishable from either — a search that answered
             // "no results" for somebody else's album would confirm it exists.
@@ -666,6 +685,8 @@ public static class GalleryMediaEndpoints
                 DateTakenTo = dateTakenTo,
                 AlbumMembership = semanticMembership,
                 AlbumId = albumId,
+                AlbumSectionId = semanticSection?.SectionId,
+                AlbumUnsectioned = semanticSection is { SectionId: null },
             };
 
             NubArca.Api.Media.Semantic.SemanticMediaPage page;
@@ -718,15 +739,20 @@ public static class GalleryMediaEndpoints
             [FromQuery] int? minHeight,
             [FromQuery] string? codec,
             [FromQuery] bool? hasAudio,
+            [FromQuery] string? section,
             HttpContext httpContext,
             [FromServices] NubArca.Api.Media.IMediaCollectionQueryService media,
             CancellationToken cancellationToken) =>
         {
             var ownerUserId = httpContext.GetCurrentUserId()!.Value;
+            if (!NubArca.Api.Media.AlbumSectionSelector.TryParse(section, out var sectionSelector))
+            {
+                return Results.BadRequest(new { error = "'section' must be 'none' or a subalbum id." });
+            }
             // Album membership is meaningless inside a specific album, so it is not a
             // parameter here (the service also rejects it defensively).
             if (!NubArca.Api.Media.MediaCollectionQueryBinder.TryBind(
-                new NubArca.Api.Media.MediaCollectionSource.Album(albumId),
+                new NubArca.Api.Media.MediaCollectionSource.Album(albumId, sectionSelector),
                 limit, cursor, scope, kind, q, favorite, minRating, dateTakenFrom, dateTakenTo,
                 albumMembership: null, sort, direction, hasGps, collapseDuplicates, similarTo,
                 includePeople, excludePeople, includePeopleMode,

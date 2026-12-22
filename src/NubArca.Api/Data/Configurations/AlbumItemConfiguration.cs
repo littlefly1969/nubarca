@@ -53,6 +53,20 @@ public class AlbumItemConfiguration : IEntityTypeConfiguration<AlbumItem>
             .HasForeignKey(ai => ai.AddedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Subalbum membership. The key is COMPOSITE — (AlbumId, SectionId) to
+        // the subalbum's (AlbumId, Id) — so the database itself refuses a
+        // membership naming another album's subalbum. NO ACTION: deleting a
+        // subalbum first returns its photographs to the album with no
+        // subalbum (AlbumSectionService.DeleteAsync), and never removes them.
+        builder.HasIndex(ai => new { ai.AlbumId, ai.SectionId })
+            .HasDatabaseName("ix_album_items_album_section");
+        builder.HasOne<AlbumSection>()
+            .WithMany()
+            .HasForeignKey(ai => new { ai.AlbumId, ai.SectionId })
+            .HasPrincipalKey(s => new { s.AlbumId, s.Id })
+            .HasConstraintName("fk_album_items_album_sections")
+            .OnDelete(DeleteBehavior.NoAction);
+
         builder.HasOne<Album>()
             .WithMany()
             .HasForeignKey(ai => ai.AlbumId)
