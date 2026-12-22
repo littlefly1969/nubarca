@@ -34,7 +34,7 @@ test('validated OTA bytes are published immutably and GitHub never contacts prod
   const bundle = workflow.indexOf('Build and validate signed OTA bundle');
   const upload = workflow.indexOf('actions/upload-artifact@v4');
   const imageVerify = workflow.indexOf('Verify OTA image contains the exact validated bundle');
-  const push = workflow.indexOf("docker push '${{ steps.image.outputs.image }}'");
+  const push = workflow.indexOf("scripts/ghcr-push.sh '${{ steps.image.outputs.image }}'");
   assert.ok(bundle >= 0 && bundle < upload && upload < imageVerify && imageVerify < push);
   assert.match(workflow, /image=\$repository:\$\{GITHUB_SHA\}/);
   assert.match(workflow, /Manifest\.Digest/);

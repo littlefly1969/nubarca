@@ -18,7 +18,7 @@ test('pull-request CI compiles the real TV bundle', () => {
 });
 
 test('the PR bundle check never signs or publishes an OTA', () => {
-  assert.doesNotMatch(job, /secrets\.|bundle:ota|docker push|NUBARCA_TV_OTA|environment:/);
+  assert.doesNotMatch(job, /secrets\.|bundle:ota|docker push|ghcr-push|NUBARCA_TV_OTA|environment:/);
   const env = checkEnvironment({
     NODE_ENV: 'production', NUBARCA_TV_OTA_CERTIFICATE: '/c', TV_OTA_PRIVATE_KEY_PATH: '/k',
     NUBARCA_PUBLIC_ORIGIN: 'https://example.invalid', PATH: '/bin',
