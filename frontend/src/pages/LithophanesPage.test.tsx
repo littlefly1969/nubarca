@@ -10,6 +10,10 @@ vi.mock('../lithophanes/LithophaneSphere', () => ({
   LithophaneSphere: () => <div role="img" aria-label="Sfera di prova" />,
 }));
 
+vi.mock('../lithophanes/LithophanePanelPreview', () => ({
+  LithophanePanelPreview: () => <div role="img" aria-label="Pannello di prova" />,
+}));
+
 const photo = { id: 'photo-1' };
 const waiting = { fileItemId: 'photo-1', name: 'Famiglia.png', thumbnailUrl: '/api/files/photo-1/thumbnail?size=small', addedAt: '2026-11-14T12:00:00Z' };
 const queue = [waiting];
@@ -47,6 +51,39 @@ describe('Laboratory lithophanes', () => {
     expect(screen.queryByRole('button', { name: 'Famiglia.png', hidden: true })).not.toBeInTheDocument();
     expect(JSON.parse(request.body!).requestId).toMatch(/^[a-f0-9-]{36}$/);
     expect(mock.calls.some((c) => /\/content|\/download/.test(c.url))).toBe(false);
+  });
+
+  it('previews and generates the same exact flat panel without sphere controls', async () => {
+    const panel = { widthMm: 125, heightMm: 80, borderMm: 2, rotationDegrees: 90, invert: true };
+    const mock = installFetchMock({
+      'GET /api/lithophanes/queue': () => jsonResponse(queue),
+      'GET /api/lithophanes': () => jsonResponse({ items: [], nextCursor: null }),
+      'POST /api/lithophanes/preview': () => jsonResponse({ ...preview, panel, minThicknessMm: 0.8, maxThicknessMm: 3.2 }),
+      'POST /api/lithophanes': () => jsonResponse({ ...project, settings: { ...project.settings, panel } }, 201),
+    });
+    mount(); await choose();
+    fireEvent.click(screen.getByRole('button', { name: 'Pannello fotografico' }));
+    expect(screen.queryByLabelText('Diametro esterno (mm)')).not.toBeInTheDocument();
+    const image = screen.getByTestId('lithophane-crop').querySelector('img')!;
+    Object.defineProperty(image, 'naturalWidth', { value: 1200 });
+    Object.defineProperty(image, 'naturalHeight', { value: 600 });
+    fireEvent.load(image);
+    const auto = screen.getByLabelText('Altezza proporzionale alla foto');
+    expect(auto).toBeChecked();
+    fireEvent.click(auto);
+    fireEvent.change(screen.getByLabelText('Larghezza in mm'), { target: { value: '125' } });
+    fireEvent.change(screen.getByLabelText('Altezza in mm'), { target: { value: '80' } });
+    fireEvent.change(screen.getByLabelText('Bordo in mm'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: /Ruota di 90°/ }));
+    fireEvent.click(screen.getByLabelText('Inverti chiari e scuri'));
+    fireEvent.click(screen.getByRole('button', { name: 'Aggiorna anteprima' }));
+    await screen.findByRole('img', { name: 'Pannello di prova' });
+    fireEvent.click(screen.getByRole('button', { name: 'Genera STL' }));
+    await screen.findByText(/In coda/, { selector: '.lithophane-latest' });
+    const sent = mock.calls.filter((c) => c.method === 'POST').map((c) => JSON.parse(c.body!).settings);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toEqual(sent[1]);
+    expect(sent[0]).toMatchObject({ panel, resolutionMm: 0.2, minThicknessMm: 0.8, maxThicknessMm: 3.2 });
   });
 
   it('can disable the default collar and uses that choice for preview and generation', async () => {

@@ -1,6 +1,14 @@
 import { api } from './client';
 
 export interface LithophaneSettings {
+  /** Absent for all spheres. Dimensions include the optional dark border. */
+  panel?: {
+    widthMm: number;
+    heightMm: number;
+    borderMm: number;
+    rotationDegrees: number;
+    invert?: boolean;
+  } | null;
   diameterMm: number;
   minThicknessMm: number;
   maxThicknessMm: number;
@@ -72,6 +80,9 @@ export interface LithophaneSummary {
 }
 export interface LithophanePage { items: LithophaneSummary[]; nextCursor: string | null }
 export interface LithophanePreview {
+  panel?: LithophaneSettings['panel'];
+  minThicknessMm?: number;
+  maxThicknessMm?: number;
   imageBase64: string;
   columns: number;
   rows: number;

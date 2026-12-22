@@ -17,6 +17,12 @@ public static class LithophaneImage
     public static Image<La16> CreateMap(Image<Rgba32>? photo, LithophaneSettings settings, CancellationToken ct = default)
     {
         var grid = new LithophaneGrid(settings);
+        if (settings.Panel is { } panel)
+        {
+            ArgumentNullException.ThrowIfNull(photo);
+            return PanelMap(photo, settings, panel, grid, ct);
+        }
+
         var result = new Image<La16>(grid.Columns, grid.Rows + 1, new La16(255, 0));
         if (photo is null)
         {
@@ -51,6 +57,54 @@ public static class LithophaneImage
             var shift = settings.PhotoLatitudeDegrees ?? 0;
             LithophaneText.Apply(result, settings,
                 new((lonLeft + lonRight) / 2, (latTop - shift) * mmPerDegree, (latBottom - shift) * mmPerDegree), ct: ct);
+            return result;
+        }
+        catch { result.Dispose(); throw; }
+    }
+
+    private static Image<La16> PanelMap(Image<Rgba32> photo, LithophaneSettings settings,
+        LithophanePanelSettings panel, LithophaneGrid grid, CancellationToken ct)
+    {
+        var aspect = panel.RotatedAspect((double)photo.Width / photo.Height);
+        var placed = PhotoPlacementGeometry.Place(aspect, panel.FrameAspect,
+            new(settings.CenterX, settings.CenterY, settings.Zoom));
+        var border = panel.BorderMm;
+        var width = panel.WidthMm - 2 * border;
+        var height = panel.HeightMm - 2 * border;
+        var result = new Image<La16>(grid.Columns, grid.Rows + 1, new La16(255, 0));
+        try
+        {
+            for (var row = 0; row <= grid.Rows; row++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var y = panel.HeightMm * row / grid.Rows;
+                var v = ((y - border) / height - placed.Top) / placed.Height;
+                for (var col = 0; col < grid.Columns; col++)
+                {
+                    var x = panel.WidthMm * col / (grid.Columns - 1);
+                    if (border > 0 && (x <= border || x >= panel.WidthMm - border
+                        || y <= border || y >= panel.HeightMm - border))
+                    {
+                        result[col, row] = new La16(0, 255);
+                        continue;
+                    }
+                    var u = ((x - border) / width - placed.Left) / placed.Width;
+                    // Zooming out leaves light bands. Tolerate rounding at the edges.
+                    if (u < -1e-9 || u > 1 + 1e-9 || v < -1e-9 || v > 1 + 1e-9) continue;
+
+                    // Sample the original directly, without rotating a second decoded image.
+                    var (sx, sy) = panel.RotationDegrees switch
+                    {
+                        90 => (v, 1 - u),
+                        180 => (1 - u, 1 - v),
+                        270 => (1 - v, u),
+                        _ => (u, v)
+                    };
+                    var tone = Tone(photo, Math.Clamp(sx, 0, 1), Math.Clamp(sy, 0, 1), settings, out var alpha);
+                    if (panel.Invert) tone = (byte)(255 - tone);
+                    result[col, row] = new La16(tone, (byte)Math.Round(255 * alpha));
+                }
+            }
             return result;
         }
         catch { result.Dispose(); throw; }

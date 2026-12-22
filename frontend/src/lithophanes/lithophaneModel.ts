@@ -10,6 +10,20 @@ export const DEFAULT_LITHOPHANE_SETTINGS: LithophaneSettings = {
   centerX: 0.5, centerY: 0.5, zoom: 1, brightness: 0, contrast: 1, gamma: 1, backgroundThicknessMm: 0.8,
 };
 
+export const DEFAULT_PANEL_SETTINGS: LithophaneSettings = {
+  panel: { widthMm: 150, heightMm: 100, borderMm: 0, rotationDegrees: 0, invert: false },
+  minThicknessMm: 0.8, maxThicknessMm: 3.2, resolutionMm: 0.2, useSourceAlpha: true,
+  centerX: 0.5, centerY: 0.5, zoom: 1, brightness: 0, contrast: 1, gamma: 1,
+  // Shared API contract, ignored for a panel.
+  diameterMm: 80, openingMm: 20, pictureWidthDegrees: 160, pictureHeightDegrees: 110,
+};
+
+/** Preserve the photo's aspect inside the border, to the precision of DecimalInput. */
+export function panelHeight(widthMm: number, borderMm: number, rotationDegrees: number, aspect: number) {
+  const ratio = rotationDegrees % 180 ? 1 / aspect : aspect;
+  return Math.round((2 * borderMm + (widthMm - 2 * borderMm) / ratio) * 1000) / 1000;
+}
+
 const MAX_TRIANGLES = 2_000_000;
 
 export const LITHOPHANE_TEXT_MAX_LENGTH = 60;
@@ -52,6 +66,16 @@ export function lithophaneRequestSettings(s: LithophaneSettings): LithophaneSett
 // the exact mesh. No geometry is generated in the browser.
 function withinBounds(s: LithophaneSettings): boolean {
   const between = (v: number, min: number, max: number) => Number.isFinite(v) && v >= min && v <= max;
+  if (s.panel) {
+    const { widthMm, heightMm, borderMm, rotationDegrees } = s.panel;
+    if (!between(widthMm, 10, 300) || !between(heightMm, 10, 300) || !between(borderMm, 0, 20)
+        || Math.min(widthMm, heightMm) - 2 * borderMm < 5
+        || ![0, 90, 180, 270].includes(rotationDegrees) || hasLithophaneText(s)
+        || s.hanging || s.baseCollar || s.printAnchor || s.externalRelief || s.internalFit || s.printBrim
+        || s.baseFitLengthMm != null || s.baseFitWallMm != null || s.photoLatitudeDegrees != null
+        || s.frameAspect != null || s.pictureScale != null || s.backgroundThicknessMm != null
+        || s.backgroundTextureHeightMm != null || s.backgroundTextureGrainMm != null) return false;
+  }
   return between(s.diameterMm, 40, 200) && between(s.minThicknessMm, 0.4, 2)
     && (s.backgroundThicknessMm == null || between(s.backgroundThicknessMm, 0.4, 2))
     && between(s.maxThicknessMm, s.minThicknessMm + 0.1, 5) && between(s.openingMm, 4, s.diameterMm * 0.65)
@@ -92,6 +116,12 @@ function validBaseFit(s: LithophaneSettings): boolean {
 
 /** Same triangle count as the server's LithophaneGrid (parity-tested on both sides). */
 export function lithophaneGrid(s: LithophaneSettings) {
+  if (s.panel) {
+    const across = Math.ceil(s.panel.widthMm / s.resolutionMm);
+    const rows = Math.ceil(s.panel.heightMm / s.resolutionMm);
+    return { columns: across + 1, rows, triangles: 4 * (across * rows + across + rows),
+      radius: 0, top: 0, bottom: 0 };
+  }
   const radius = s.diameterMm / 2;
   const columns = 4 * Math.ceil(Math.PI * s.diameterMm / s.resolutionMm / 4);
   const top = Math.ceil(Math.PI * radius / 2 / s.resolutionMm);

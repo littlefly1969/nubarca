@@ -7,13 +7,15 @@ import {
 import { useAuth } from '../auth/useAuth';
 import { useI18n, type MessageKey } from '../i18n';
 import { LithophaneQueue, useLithophaneQueue } from '../lithophanes/LithophaneQueue';
+import { LithophanePanelEditor } from '../lithophanes/LithophanePanelEditor';
+import { LithophanePanelPreview } from '../lithophanes/LithophanePanelPreview';
 import { LithophaneSphere } from '../lithophanes/LithophaneSphere';
 import { LithophanePhotoEditor } from '../lithophanes/LithophanePhotoEditor';
 import { DECIMAL_VALIDITY_EVENT, DecimalInput } from '../lithophanes/DecimalInput';
 import {
   activeLithophane, DEFAULT_BASE_FIT_LENGTH, DEFAULT_BASE_FIT_WALL, DEFAULT_LITHOPHANE_SETTINGS, hasBaseFit, maxBaseFitWall, DEFAULT_LITHOPHANE_TEXT_HEIGHT, hasLithophaneText,
   LITHOPHANE_TEXT_MAX_LENGTH, lithophaneRequestSettings, suggestedLithophaneResolution, validLithophaneSettings,
-  validLithophaneText,
+  validLithophaneText, DEFAULT_PANEL_SETTINGS, panelHeight,
 } from '../lithophanes/lithophaneModel';
 import '../lithophanes/lithophanes.css';
 import { TextFontPicker } from '../text/TextFontPicker';
@@ -43,7 +45,18 @@ export function LithophanesPage() {
   // id null: a lithophane of words only. '' is a saved project whose photo is gone.
   // The editor is always open: until a photo is chosen it makes a lithophane of words only.
   const [photo, setPhoto] = useState<{ id: string | null; name: string }>({ id: null, name: '' });
-  const [settings, setSettings] = useState<LithophaneSettings>({ ...DEFAULT_LITHOPHANE_SETTINGS });
+  const [draft, setSettings] = useState<LithophaneSettings>({ ...DEFAULT_LITHOPHANE_SETTINGS });
+  // Each model keeps its own draft. Only the source photo is shared.
+  const sphereDraft = useRef(DEFAULT_LITHOPHANE_SETTINGS);
+  const panelDraft = useRef(DEFAULT_PANEL_SETTINGS);
+  const [autoHeight, setAutoHeight] = useState(true);
+  const [source, setSource] = useState<{ id: string; aspect: number } | null>(null);
+  const aspect = source?.id === photo.id ? source.aspect : null;
+  const settings = draft.panel && autoHeight && aspect ? {
+    ...draft, panel: { ...draft.panel, heightMm: panelHeight(draft.panel.widthMm,
+      draft.panel.borderMm, draft.panel.rotationDegrees, aspect) },
+  } : draft;
+  const panel = settings.panel;
   const [preview, setPreview] = useState<LithophanePreview | null>(null);
   const [previewKey, setPreviewKey] = useState('');
   const [view, setView] = useState<'source' | 'editor' | 'history'>('editor');
@@ -59,7 +72,15 @@ export function LithophanesPage() {
   const [reload, setReload] = useState(0);
   const action = useRef<AbortController | null>(null);
   const request = useRef<{ fingerprint: string; id: string } | null>(null);
-  const textOnly = photo.id === null;
+  const textOnly = !panel && photo.id === null;
+  const sourceMissing = !!panel && (!photo.id || (autoHeight && !aspect));
+  const selectModel = (usePanel: boolean) => {
+    if (usePanel === !!panel) return;
+    if (panel) panelDraft.current = settings;
+    else sphereDraft.current = settings;
+    setSettings(usePanel ? panelDraft.current : sphereDraft.current);
+    setPreview(null); setNotice(null);
+  };
   const textMissing = textOnly && !hasLithophaneText(settings);
   // Every millimetre field as typed, not the last number it parsed: an
   // unfinished or non-numeric field blocks the preview and the STL.
@@ -73,11 +94,11 @@ export function LithophanesPage() {
     return () => element?.removeEventListener(DECIMAL_VALIDITY_EVENT, checkFields);
   });
   const settingsValid = validLithophaneSettings(settings) && !textMissing;
-  const valid = settingsValid && fieldsValid;
+  const valid = settingsValid && fieldsValid && !sourceMissing;
   const suggestedResolution = suggestedLithophaneResolution(settings);
   // The photo is already whole on the sphere below this zoom: lower values
   // change the number, not the map. Known only after a fresh preview.
-  const minimumZoom = !stale && preview?.minimumZoom != null && settings.zoom < preview.minimumZoom - 0.005
+  const minimumZoom = !panel && !stale && preview?.minimumZoom != null && settings.zoom < preview.minimumZoom - 0.005
     ? Math.ceil(preview.minimumZoom * 100) / 100 : null;
   // The suggested value must sit on the field's 0.05 step grid, or the
   // browser's own form validation would silently refuse to submit.
@@ -133,7 +154,10 @@ export function LithophanesPage() {
   const choose = (p: LithophaneQueueEntry) => {
     action.current?.abort(); setBusy(false);
     setView('editor'); setPhoto({ id: p.fileItemId, name: p.name }); setPreview(null); setNotice(null);
-    setSettings((old) => ({ ...old, centerX: 0.5, centerY: 0.5, zoom: 1 }));
+    const resetCrop = (s: LithophaneSettings) => ({ ...s, centerX: 0.5, centerY: 0.5, zoom: 1 });
+    sphereDraft.current = resetCrop(sphereDraft.current);
+    panelDraft.current = resetCrop(panelDraft.current);
+    setSettings(resetCrop);
   };
   const perform = async (work: (signal: AbortSignal) => Promise<void>) => {
     action.current?.abort();
@@ -165,7 +189,7 @@ export function LithophanesPage() {
 
   return <div className="lithophane-page">
     <h3>{t('lab.lithophanes')}</h3>
-    <p>{t('lithophane.intro')}</p>
+    <p>{t(panel ? 'lithophane.panelIntro' : 'lithophane.intro')}</p>
     {notice && <div role="status" className="lithophane-notice">{notice}
       {items[0] && <span className="lithophane-latest"> · {t(`lithophane.status.${items[0].status}`)}</span>}
     </div>}
@@ -180,15 +204,28 @@ export function LithophanesPage() {
       <LithophaneQueue queue={queue} selected={photo.id} disabled={busy} onSelect={choose} />
     </div>
     <div hidden={view !== 'editor'}>
-    <p className="lithophane-text-only">
+    <fieldset className="lithophane-model" disabled={busy}>
+      <legend>{t('lithophane.model')}</legend>
+      <button type="button" className="btn btn-secondary" aria-pressed={!panel}
+        onClick={() => selectModel(false)}>{t('lithophane.sphereModel')}</button>
+      <button type="button" className="btn btn-secondary" aria-pressed={!!panel}
+        data-testid="lithophane-panel" onClick={() => selectModel(true)}>{t('lithophane.panel')}</button>
+    </fieldset>
+    {panel ? <p><button type="button" className="btn btn-secondary" disabled={busy}
+      onClick={() => setView('source')}>{t('lithophane.panelChoose')}</button></p>
+    : <p className="lithophane-text-only">
       <button type="button" className="btn btn-secondary" disabled={busy} aria-pressed={textOnly} onClick={() => {
         action.current?.abort(); setBusy(false);
         setPhoto({ id: null, name: '' }); setPreview(null); setNotice(null);
       }}>{t('lithophane.textOnlyStart')}</button>
-    </p>
+    </p>}
     <div className="lithophane-editor">
-      <form ref={form} onSubmit={generate}>
-        <div className="lithophane-photo-heading"><h4>{photo.name || t('lithophane.textOnlyTitle')}</h4></div>
+      <form key={panel ? 'panel' : 'sphere'} ref={form} onSubmit={generate}>
+        <div className="lithophane-photo-heading"><h4>{photo.name || t(panel ? 'lithophane.panel' : 'lithophane.textOnlyTitle')}</h4></div>
+        {panel ? <LithophanePanelEditor settings={settings} fileId={photo.id} disabled={busy}
+          auto={autoHeight} aspect={aspect} onChange={setSettings}
+          onAspect={(value) => { if (photo.id) setSource({ id: photo.id, aspect: value }); }}
+          onAuto={(value) => { setSettings(settings); setAutoHeight(value); }} /> : <>
         {textOnly && <p className="lithophane-hint">{t('lithophane.textOnlyHint')}</p>}
         {photo.id && <details open className="lithophane-section"><summary>{t('lithophane.cropTitle')}</summary><LithophanePhotoEditor key={photo.id} fileId={photo.id} settings={settings} disabled={busy}
           onChange={setSettings} /></details>}
@@ -263,8 +300,12 @@ export function LithophanesPage() {
           </>}
         </fieldset>
         </details>
-        <details className="lithophane-section"><summary>{t('lithophane.wallSection')} · {settings.backgroundThicknessMm ?? settings.minThicknessMm} mm</summary><fieldset disabled={busy}>
-          <div className="lithophane-fields">{FIELDS.filter((field) => ['minThicknessMm', 'maxThicknessMm', 'backgroundThicknessMm'].includes(field.key)).map((field) => <label key={field.key}>{t(field.label)}
+        </>}
+        <details className="lithophane-section"><summary>{t('lithophane.wallSection')} · {panel
+          ? `${formatNumber(settings.minThicknessMm)}–${formatNumber(settings.maxThicknessMm)}`
+          : settings.backgroundThicknessMm ?? settings.minThicknessMm} mm</summary><fieldset disabled={busy}>
+          <div className="lithophane-fields">{FIELDS.filter((field) => field.key === 'minThicknessMm'
+            || field.key === 'maxThicknessMm' || (!panel && field.key === 'backgroundThicknessMm')).map((field) => <label key={field.key}>{t(field.label)}
             <DecimalInput min={field.key === 'openingMm' && settings.hanging ? 16 : field.key === 'backgroundThicknessMm' && settings.hanging && !settings.internalFit ? 0.8 : field.min}
               max={field.key === 'openingMm' ? settings.diameterMm * 0.65 : field.max} value={settings[field.key]}
               onChange={(value) => {
@@ -280,6 +321,11 @@ export function LithophanesPage() {
                 setSettings((old) => ({ ...old, [field.key]: value }));
               }} required />
           </label>)}</div>
+          {panel && <label className="lithophane-check">
+            <input type="checkbox" data-testid="lithophane-panel-invert" checked={panel.invert ?? false}
+              onChange={(e) => setSettings({ ...settings, panel: { ...panel, invert: e.target.checked } })} />
+            {t('lithophane.panelInvert')}
+          </label>}
         </fieldset></details>}
         <details className="lithophane-section"><summary>{t('lithophane.resolution')} · {settings.resolutionMm} mm</summary><fieldset disabled={busy}>
           <div className="lithophane-fields">{FIELDS.filter((field) => field.key === 'resolutionMm').map((field) => <label key={field.key}>{t(field.label)}
@@ -290,6 +336,7 @@ export function LithophanesPage() {
               }} required />
           </label>)}</div>
         </fieldset></details>
+        {!panel && <>
         <details open className="lithophane-section"><summary>{t('lithophane.textSection')}{settings.text ? ` · ${settings.text.slice(0, 32)}` : ''}</summary>
         <fieldset disabled={busy} className="lithophane-text">
           <label>{t('lithophane.text')}
@@ -373,21 +420,23 @@ export function LithophanesPage() {
             </>}
           </fieldset>
         </details>
+        </>}
         {(settings.backgroundThicknessMm ?? settings.minThicknessMm) < 0.8 || settings.minThicknessMm < 0.8
-          ? <p className="lithophane-hint">{t('lithophane.thinWallHelp')}</p> : null}
+          ? <p className="lithophane-hint">{t(panel ? 'lithophane.panelThin' : 'lithophane.thinWallHelp')}</p> : null}
         {settingsValid && !fieldsValid && <p role="alert">{t('lithophane.numberInvalid')}</p>}
         {!settingsValid && !textMissing && (suggestedResolution !== null
           ? <div role="alert" className="lithophane-too-detailed">
-            <p>{t('lithophane.tooDetailed', { mm: formatNumber(suggestedResolution) })}</p>
+            <p>{t(panel ? 'lithophane.panelTooDetailed' : 'lithophane.tooDetailed', { mm: formatNumber(suggestedResolution) })}</p>
             <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => {
               setSettings((old) => ({ ...old, resolutionMm: suggestedResolution }));
             }}>{t('lithophane.useResolution', { mm: formatNumber(suggestedResolution) })}</button>
           </div>
-          : <p role="alert">{t('lithophane.invalid')}</p>)}
+          : <p role="alert">{t(panel ? 'lithophane.panelInvalid' : 'lithophane.invalid')}</p>)}
         <div className="lithophane-actions">
           <button type="submit" className="btn btn-primary" disabled={!valid || busy || photo.id === ''}>{t('lithophane.generate')}</button>
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => {
-            setSettings({ ...DEFAULT_LITHOPHANE_SETTINGS });
+            if (panel) setAutoHeight(true);
+            setSettings(panel ? DEFAULT_PANEL_SETTINGS : DEFAULT_LITHOPHANE_SETTINGS);
           }}>{t('lithophane.reset')}</button>
         </div>
         {busy && <p role="status">{t('common.loading')}</p>}
@@ -398,7 +447,8 @@ export function LithophanesPage() {
             const result = await previewLithophane(photo.id, lithophaneRequestSettings(settings), signal);
             if (!signal.aborted) { setPreview(result); setPreviewKey(draftKey); }
           });
-          }}>{t('lithophane.preview')}</button>{stale && <p role="status">{t('lithophane.previewStale')}</p>}{preview ? <><LithophaneSphere preview={preview} /><p>{t('lithophane.estimate', {
+          }}>{t('lithophane.preview')}</button>{stale && <p role="status">{t('lithophane.previewStale')}</p>}{preview ? <>{preview.panel
+        ? <LithophanePanelPreview preview={preview} /> : <LithophaneSphere preview={preview} />}<p>{t('lithophane.estimate', {
         triangles: formatNumber(preview.triangleCount),
         mb: formatNumber(preview.sizeBytes / 1_000_000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
       })}</p>{minimumZoom !== null && <p className="lithophane-zoom-hint">
@@ -406,7 +456,7 @@ export function LithophanesPage() {
         <button type="button" className="btn btn-secondary" disabled={busy}
           onClick={() => setSettings((old) => ({ ...old, zoom: zoomFix! }))}>
           {t('lithophane.useZoom', { zoom: formatNumber(zoomFix!) })}</button>
-      </p>}</> : <p className="lithophane-preview-placeholder">{t('lithophane.previewPrompt')}</p>}</div>
+      </p>}</> : <p className="lithophane-preview-placeholder">{t(panel ? 'lithophane.panelPrompt' : 'lithophane.previewPrompt')}</p>}</div>
     </div>
 
     </div>
@@ -416,7 +466,9 @@ export function LithophanesPage() {
       {loadFailed && <button className="btn btn-secondary" onClick={() => setReload((v) => v + 1)}>{t('common.retry')}</button>}
       {!loading && !loadFailed && items.length === 0 && <p>{t('lithophane.empty')}</p>}
       <ul>{items.map((item) => <li key={item.id}><details className="lithophane-project" open={activeLithophane(item.status) ? true : undefined}><summary>
-        <div><strong>{item.name}</strong><p>{formatNumber(item.settings.diameterMm)} mm · {formatNumber(item.sizeBytes / 1_000_000, {
+        <div><strong>{item.name}</strong><p>{item.settings.panel
+          ? `${t('lithophane.panel')} · ${formatNumber(item.settings.panel.widthMm)} × ${formatNumber(item.settings.panel.heightMm)}`
+          : formatNumber(item.settings.diameterMm)} mm · {formatNumber(item.sizeBytes / 1_000_000, {
           minimumFractionDigits: 1, maximumFractionDigits: 1,
         })} MB</p>
           <p>{t(`lithophane.status.${item.status}`)}</p>
@@ -427,7 +479,7 @@ export function LithophanesPage() {
         {item.currentEngine === false && <p className="lithophane-hint">{t('lithophane.legacyEngine')}</p>}
         <div className="lithophane-actions">
           {item.downloadReady && <a className="btn btn-primary" href={lithophaneDownloadUrl(item.id)} download>{t('lithophane.download')}</a>}
-          {item.downloadReady && item.settings.hanging && <a className="btn btn-secondary" href={lithophaneCapUrl(item.id)} download>{t('lithophane.downloadCap')}</a>}
+          {item.downloadReady && !item.settings.panel && item.settings.hanging && <a className="btn btn-secondary" href={lithophaneCapUrl(item.id)} download>{t('lithophane.downloadCap')}</a>}
           {(item.downloadReady || item.completedRows > 0) && <button type="button" className="btn btn-secondary" disabled={busy}
             onClick={() => void perform(async (signal) => {
               const result = await getLithophanePreview(item.id, signal);
@@ -436,7 +488,12 @@ export function LithophanesPage() {
             })}>{t('lithophane.view')}</button>}
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => {
             if (!window.confirm(t('lithophane.reuseConfirm'))) return;
-            setSettings({ ...item.settings, backgroundThicknessMm: item.settings.backgroundThicknessMm ?? item.settings.minThicknessMm });
+            if (panel) panelDraft.current = settings;
+            else sphereDraft.current = settings;
+            // Reuse the actual printed dimensions even if another photo is chosen later.
+            if (item.settings.panel) setAutoHeight(false);
+            setSettings(item.settings.panel ? item.settings
+              : { ...item.settings, backgroundThicknessMm: item.settings.backgroundThicknessMm ?? item.settings.minThicknessMm });
             setPhoto({ id: item.fileItemId ?? (hasLithophaneText(item.settings) ? null : ''), name: item.name });
             setPreview(null); setView('editor');
           }}>{t('lithophane.reuse')}</button>
@@ -455,7 +512,8 @@ export function LithophanesPage() {
         </div>
         {historyPreview?.id === item.id && <>
           {historyPreview.preview.approximate && <p className="lithophane-hint" role="note">{t('lithophane.previewApproximate')}</p>}
-          <LithophaneSphere preview={historyPreview.preview} /></>}
+          {historyPreview.preview.panel ? <LithophanePanelPreview preview={historyPreview.preview} />
+            : <LithophaneSphere preview={historyPreview.preview} />}</>}
       </details></li>)}</ul>
       {cursor && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void perform(async (signal) => {
         const page = await listLithophanes(cursor, signal);
@@ -464,6 +522,6 @@ export function LithophanesPage() {
         }
       })}>{t('lithophane.moreProjects')}</button>}
     </section>
-    <p className="lithophane-print-hint">{t('lithophane.printHint')}</p>
+    <p className="lithophane-print-hint">{t(panel ? 'lithophane.panelPrint' : 'lithophane.printHint')}</p>
   </div>;
 }

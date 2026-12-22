@@ -4,6 +4,14 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.28 — 2026-12-22
+
+- Laboratory → Lithophanes now also makes flat monochrome photo panels for
+  backlighting. Choose proportional or exact outside dimensions, crop and
+  rotate the photo, adjust tones and thickness, and optionally add a dark
+  border. Inspect transmission and relief before generating the binary STL.
+  The lamp frame stays separate.
+
 ## 0.4.27 — 2026-12-14
 
 - Subalbums: an album can be divided into any number of subalbums (Natale, Capodanno, …). A subalbum belongs to its album, never to the library: it is not a tag, it never appears in global search, and it has no link, QR or permission of its own — whoever sees the album sees its subalbums. Within one album a photo sits in at most one subalbum, like a folder; deleting a subalbum deletes no photo. The album page shows a row of subalbum chips (plus "Senza sottoalbum") and the multi-select menu gains "Sposta in sottoalbum"; editors curate, viewers only filter. Shared albums, visual search and "similar" stay inside the open subalbum. A duplicated party keeps the host's subalbums, and an accepted album copy rebuilds them as the recipient's own. Every subalbum write of an album is serialized on the album's row; the database keeps one case-insensitive name per album and only lets a photo name a subalbum of its own album; the previous release can still delete albums that have subalbums.

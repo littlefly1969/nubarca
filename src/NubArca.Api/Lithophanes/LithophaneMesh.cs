@@ -14,7 +14,9 @@ public static class LithophaneMesh
     {
         Span<byte> header = stackalloc byte[80];
         header.Clear();
-        Encoding.ASCII.GetBytes(LithophaneEngine.StlHeader, header);
+        Encoding.ASCII.GetBytes(grid.IsPanel
+            ? $"NubArca panel lithophane engine {LithophaneEngine.Current}; millimetres"
+            : LithophaneEngine.StlHeader, header);
         destination.Write(header);
         using var writer = new BinaryWriter(destination, Encoding.UTF8, leaveOpen: true);
         writer.Write((uint)grid.TriangleCount);
@@ -27,6 +29,12 @@ public static class LithophaneMesh
         if (map.Width != grid.Columns || map.Height != grid.Rows + 1
             || firstRow < 0 || endRow <= firstRow || endRow > grid.Rows)
             throw new ArgumentException("Invalid lithophane strip.");
+
+        if (settings.Panel is { } panel)
+        {
+            WritePanelStrip(settings, panel, map, firstRow, endRow, Triangle, cancellationToken);
+            return;
+        }
 
         var longitudeSin = new double[grid.Columns];
         var longitudeCos = new double[grid.Columns];
@@ -238,6 +246,54 @@ public static class LithophaneMesh
             BinaryPrimitives.WriteSingleLittleEndian(target[offset..], v.X);
             BinaryPrimitives.WriteSingleLittleEndian(target[(offset + 4)..], v.Y);
             BinaryPrimitives.WriteSingleLittleEndian(target[(offset + 8)..], v.Z);
+        }
+    }
+
+    // The map's first row is the top edge when looking down +Z towards
+    // the flat back at Z=0. Reconstruct the very same shared edge on resume.
+    private static void WritePanelStrip(LithophaneSettings settings, LithophanePanelSettings panel,
+        Image<La16> map, int firstRow, int endRow, Action<Vector3, Vector3, Vector3> triangle,
+        CancellationToken cancellationToken)
+    {
+        var lastCol = map.Width - 1;
+        var lastRow = map.Height - 1;
+        var upper = new Vector3[map.Width];
+        var lower = new Vector3[map.Width];
+        Fill(firstRow, upper);
+        for (var row = firstRow; row < endRow; row++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Fill(row + 1, lower);
+            for (var col = 0; col < lastCol; col++)
+            {
+                var a = upper[col];
+                var b = lower[col];
+                var c = lower[col + 1];
+                var d = upper[col + 1];
+                Quad(a, b, c, d);
+                Quad(Back(a), Back(d), Back(c), Back(b));
+                if (row == 0) Quad(a, d, Back(d), Back(a));
+                if (row + 1 == lastRow) Quad(c, b, Back(b), Back(c));
+                if (col == 0) Quad(b, a, Back(a), Back(b));
+                if (col + 1 == lastCol) Quad(d, c, Back(c), Back(d));
+            }
+            (upper, lower) = (lower, upper);
+        }
+
+        void Fill(int row, Vector3[] edge)
+        {
+            var y = (float)(panel.HeightMm * (lastRow - row) / lastRow);
+            for (var col = 0; col <= lastCol; col++)
+                edge[col] = new Vector3((float)(panel.WidthMm * col / lastCol), y,
+                    (float)settings.Thickness(map[col, row]));
+        }
+
+        static Vector3 Back(Vector3 p) => new(p.X, p.Y, 0);
+
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            triangle(a, b, c);
+            triangle(a, c, d);
         }
     }
 }

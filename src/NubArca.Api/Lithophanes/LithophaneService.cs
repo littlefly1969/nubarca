@@ -338,10 +338,11 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
         var (map, photoAspect) = await ReadMapAsync(owner, request.FileItemId.Value, request.Settings, ct);
         using (map)
         {
-            // Below this the photo is whole on the sphere already: a smaller zoom
+            // Below this the photo is already fully visible: a smaller zoom
             // changes the number, not the map. The form shows it after a preview.
-            var minimumZoom = PhotoPlacementGeometry.ContainZoom(photoAspect,
-                request.Settings.FrameAspect ?? request.Settings.PictureWidthDegrees / request.Settings.PictureHeightDegrees);
+            var minimumZoom = request.Settings.Panel is { } panel
+                ? PhotoPlacementGeometry.ContainZoom(panel.RotatedAspect(photoAspect), panel.FrameAspect)
+                : PhotoPlacementGeometry.ContainZoom(photoAspect, request.Settings.FrameAspect ?? request.Settings.PictureWidthDegrees / request.Settings.PictureHeightDegrees);
             return await PreviewOfAsync(map, request.Settings, ct) with { MinimumZoom = minimumZoom };
         }
     }
@@ -371,6 +372,11 @@ public sealed class LithophaneService(AppDbContext db, IJobQueue jobs, IDerivedB
         await using var stream = new MemoryStream();
         using (var light = LithophaneImage.Transmission(map, s)) await light.SaveAsPngAsync(stream, ct);
         var grid = new LithophaneGrid(s);
+        if (s.Panel is { } panel)
+            return new(Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length),
+                grid.Columns, grid.Rows, 0, 0, grid.TriangleCount, grid.StlBytes,
+                Panel: panel, MinThicknessMm: s.MinThicknessMm, MaxThicknessMm: s.MaxThicknessMm);
+
         var thinnest = Math.Min(s.MinThicknessMm, s.BackgroundWallMm);
         var thickest = s.ThickestWallMm;
         var baseTransmission = Math.Clamp((thickest - (grid.BaseRadiusMm - s.OpeningMm / 2))

@@ -70,3 +70,9 @@
   .lithophane-page { padding: .5rem; }
   .lithophane-views button { font-size: .85rem; }
 }
+
+.lithophane-panel-crop .photo-crop-img { object-fit: fill; transform: var(--panel-turn); }
+.lithophane-page .lithophane-model { display: flex; flex-wrap: wrap; gap: .5rem; padding: .65rem; }
+.lithophane-model button { flex: 1 1 8rem; }
+.lithophane-model button[aria-pressed="true"] { border-color: var(--accent-color, #7ba8ff); font-weight: 700; }
+.lithophane-page input[readonly] { opacity: .8; border-style: dashed; }

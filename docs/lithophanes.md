@@ -1,6 +1,36 @@
-# Spherical lithophanes
+# Lithophanes
 
-## Specification
+## Flat photo panels
+
+In Laboratory → Lithophanes choose Photo panel and a queued photo. The editor
+starts at 150 mm wide, matching the height to the rotated preview aspect,
+with a 0.8–3.2 mm wall, a 0.2 mm sampling step and no border. Switch off
+automatic height to enter exact outer dimensions for an external frame.
+Reopening a saved project uses its resolved dimensions. No lamp frame is generated.
+
+The optional settings object `panel` selects this geometry. Omit it for a sphere.
+Example for a fixed 150 × 100 mm panel:
+
+```json
+{"panel":{"widthMm":150,"heightMm":100,"borderMm":2,"rotationDegrees":0,"invert":false},
+ "minThicknessMm":0.8,"maxThicknessMm":3.2,"resolutionMm":0.2}
+```
+
+Both sides are 10–300 mm. A dark border (0–20 mm, maximum thickness)
+is part of these dimensions and must leave at least 5 mm of image per axis.
+Rotation is clockwise in quarter turns before crop, pan and zoom. White is
+thin and black thick unless inverted. The preview uses the same transmission
+map as saved projects. Lighting is illustrative. The relief view samples that
+map for display and does not change the full resolution STL.
+
+The back lies at Z=0, the photograph faces +Z, and its top is at Y=height.
+Both faces and the four sides form a closed solid. For X and Y intervals
+(ceil of each side divided by the sampling step), the mesh contains
+4 × (XY + X + Y) triangles. The editor suggests a coarser step above the
+two million triangle budget. Panels use the shared job, checkpoint, access
+and download lifecycle. They require a photo and omit sphere fittings and text.
+
+## Spherical specification
 
 Laboratory → Lithophanes (`/lab/lithophanes`) converts one owner-library photograph
 into a hollow, watertight spherical STL. The user chooses the external diameter,
