@@ -4,6 +4,14 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.27 — 2026-12-22
+
+- Laboratory → Lithophanes now also makes flat monochrome photo panels for
+  backlighting. Choose proportional or exact outside dimensions, crop and
+  rotate the photo, adjust tones and thickness, and optionally add a dark
+  border. Inspect transmission and relief before generating the binary STL.
+  The lamp frame stays separate.
+
 ## 0.4.26 — 2026-12-09
 
 - Lithophane engine versions: projects, pixel maps and checkpoint strips now record the engine that drew them. A generation resumed across an update discards checkpoints of another engine (keeping the map only when provably identical) instead of joining strips of two engines; finished STLs are never touched. History and saved previews show the STL's real size and triangle count, and an older project's preview says it is indicative. New STLs name their engine in the header, and a pinned fingerprint test forces a new engine number for any future geometry change.

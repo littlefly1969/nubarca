@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { activeLithophane, DEFAULT_LITHOPHANE_SETTINGS as defaults, fitPhotoLatitude, photoLatitudeRange, latitudeRow, lithophaneRequestSettings, lithophaneTriangleCount, suggestedLithophaneResolution, validLithophaneSettings, validLithophaneText } from './lithophaneModel';
+import { DEFAULT_PANEL_SETTINGS as panelDefaults, panelHeight, activeLithophane, DEFAULT_LITHOPHANE_SETTINGS as defaults, fitPhotoLatitude, photoLatitudeRange, latitudeRow, lithophaneRequestSettings, lithophaneTriangleCount, suggestedLithophaneResolution, validLithophaneSettings, validLithophaneText } from './lithophaneModel';
+
+describe('flat photo panels', () => {
+  it('uses the rotated image aspect inside the border and preserves outside width', () => {
+    expect(panelHeight(150, 0, 0, 1.5)).toBe(100);
+    expect(panelHeight(150, 5, 180, 2)).toBe(80);
+    expect(panelHeight(150, 5, 90, 2)).toBe(290);
+    expect(panelHeight(150, 5, 270, 2)).toBe(290);
+  });
+
+  it('matches the server budget, validates the usable rectangle and suggests a printable sampling step', () => {
+    expect(validLithophaneSettings(panelDefaults)).toBe(true);
+    expect(lithophaneTriangleCount(panelDefaults)).toBe(1_505_000);
+    const detailed = { ...panelDefaults, resolutionMm: 0.15 };
+    expect(validLithophaneSettings(detailed)).toBe(false);
+    expect(suggestedLithophaneResolution(detailed)).toBe(0.2);
+    for (const change of [{ widthMm: 9 }, { widthMm: NaN }, { heightMm: 301 }, { borderMm: -1 },
+      { heightMm: 20, borderMm: 8 }]) {
+      expect(validLithophaneSettings({ ...panelDefaults, panel: { ...panelDefaults.panel!, ...change } })).toBe(false);
+    }
+    expect(lithophaneRequestSettings(defaults).panel).toBeUndefined();
+  });
+});
 
 describe('lithophane form feedback', () => {
   it('accepts defaults and rejects non-finite, impossible and over-detailed models', () => {

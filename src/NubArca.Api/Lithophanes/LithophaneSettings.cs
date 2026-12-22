@@ -4,8 +4,28 @@ using SixLabors.ImageSharp.PixelFormats;
 
 namespace NubArca.Api.Lithophanes;
 
+// All dimensions include the optional dark rim. Placement coordinates refer
+// to the photograph after a clockwise quarter-turn rotation.
+public sealed record LithophanePanelSettings(
+    double WidthMm, double HeightMm, double BorderMm = 0, int RotationDegrees = 0, bool Invert = false)
+{
+    [JsonIgnore]
+    public double FrameAspect => (WidthMm - 2 * BorderMm) / (HeightMm - 2 * BorderMm);
+
+    public double RotatedAspect(double aspect) => RotationDegrees is 90 or 270 ? 1 / aspect : aspect;
+
+    internal bool IsValid() =>
+        WidthMm is >= 10 and <= 300 && HeightMm is >= 10 and <= 300
+        && BorderMm is >= 0 and <= 20 && Math.Min(WidthMm, HeightMm) - 2 * BorderMm >= 5
+        && RotationDegrees is 0 or 90 or 180 or 270;
+}
+
 public sealed record LithophaneSettings
 {
+    // Null (including an absent field in saved JSON) is the original sphere.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LithophanePanelSettings? Panel { get; init; }
+
     public double DiameterMm { get; init; } = 80;
     public double MinThicknessMm { get; init; } = 0.8;
     public double MaxThicknessMm { get; init; } = 2.8;
@@ -145,26 +165,33 @@ public sealed record LithophaneSettings
     public const int MaxTriangles = 2_000_000;
 
     public bool IsValid() =>
-        Between(DiameterMm, 40, 200) && Between(MinThicknessMm, 0.4, 2)
+        Between(MinThicknessMm, 0.4, 2)
         && (BackgroundThicknessMm is null || Between(BackgroundThicknessMm.Value, 0.4, 2))
         && Between(MaxThicknessMm, MinThicknessMm + 0.1, 5)
-        && Between(OpeningMm, 4, DiameterMm * 0.65)
+        && Between(ResolutionMm, 0.15, 1)
+        && PhotoPlacementGeometry.IsStructurallyValid(new(CenterX, CenterY, Zoom))
+        && Between(Brightness, -0.5, 0.5) && Between(Contrast, 0.25, 3) && Between(Gamma, 0.3, 3)
+        && (Panel is null ? SphereIsValid() : Panel.IsValid()
+            && !Hanging && !PrintAnchor && !InternalFit && !PrintBrim && !BaseCollar
+            && BaseFitLengthMm is null && BaseFitWallMm is null
+            && Text is null && BackgroundThicknessMm is null && TextureHeight == 0
+            && PhotoLatitudeDegrees is null && FrameAspect is null && PictureScale is null)
+        && new LithophaneGrid(this).TriangleCount <= MaxTriangles;
+
+    private bool SphereIsValid() =>
+        Between(DiameterMm, 40, 200) && Between(OpeningMm, 4, DiameterMm * 0.65)
         && (!Hanging || (ExternalRelief && Between(OpeningMm, 16, DiameterMm * 0.65)
             && (BackgroundWallMm >= 0.8 || InternalFit)))
         && (!InternalFit || (Hanging && !PrintAnchor))
         && (!PrintBrim || InternalFit || (HasBaseFit && !Hanging))
         && BaseFitIsValid()
-        && Between(ResolutionMm, 0.15, 1)
         && Between(PictureWidthDegrees, 40, 300) && Between(PictureHeightDegrees, 30, 140)
-        && PhotoPlacementGeometry.IsStructurallyValid(new(CenterX, CenterY, Zoom))
-        && Between(Brightness, -0.5, 0.5) && Between(Contrast, 0.25, 3) && Between(Gamma, 0.3, 3)
         && (FrameAspect is null || Between(FrameAspect.Value, 0.2, 5))
         && (PictureScale is null || (FrameAspect is not null && Between(PictureScale.Value, 0.2, 1)))
         && Between(TextureHeight, 0, 0.4) && Between(TextureGrain, 0.8, 3)
         && (TextureHeight == 0 || ExternalRelief)
         && TextIsValid()
-        && (PhotoLatitudeDegrees is null || (Between(PhotoLatitudeDegrees.Value, -60, 60) && PhotoClearOfOpening()))
-        && new LithophaneGrid(this).TriangleCount <= MaxTriangles;
+        && (PhotoLatitudeDegrees is null || (Between(PhotoLatitudeDegrees.Value, -60, 60) && PhotoClearOfOpening()));
 
     // The raised or lowered frame still keeps the opening and its blend clear,
     // corners included: off the equator they reach further than its middle.
@@ -217,6 +244,15 @@ public sealed class LithophaneGrid
 {
     public LithophaneGrid(LithophaneSettings settings)
     {
+        if (settings.Panel is { } panel)
+        {
+            // Unlike a closed sphere the last column cannot wrap to the first.
+            IsPanel = true;
+            Radius = panel.WidthMm / 2;
+            Columns = (int)Math.Ceiling(panel.WidthMm / settings.ResolutionMm) + 1;
+            Rows = (int)Math.Ceiling(panel.HeightMm / settings.ResolutionMm);
+            return;
+        }
         Radius = settings.DiameterMm / 2;
         Columns = 4 * (int)Math.Ceiling(Math.PI * settings.DiameterMm / settings.ResolutionMm / 4);
         TopRows = (int)Math.Ceiling(Math.PI * Radius / 2 / settings.ResolutionMm);
@@ -302,7 +338,11 @@ public sealed class LithophaneGrid
     public double BaseRadiusMm => Radius * Math.Sin(BottomAngle);
     public double PrintFootRadiusMm { get; }
     public int RimSegments { get; }
-    public int TriangleCount => checked(4 * Columns * Rows + 2 * Columns * (RimSegments - 1));
+    public bool IsPanel { get; }
+    // Panel: two triangles per cell on each face, two per perimeter edge.
+    public int TriangleCount => IsPanel
+        ? checked(4 * ((Columns - 1) * Rows + (Columns - 1) + Rows))
+        : checked(4 * Columns * Rows + 2 * Columns * (RimSegments - 1));
     public long StlBytes => 84L + 50L * TriangleCount;
     public double Theta(int row) => row <= TopRows
         ? Math.PI / 2 * row / TopRows

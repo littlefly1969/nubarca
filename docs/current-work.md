@@ -7,6 +7,11 @@ is built is described by `ARCHITECTURE.md`.
 
 ## Baseline
 
+- Lithophanes also supports flat photo panels via optional settings.panel.
+  Width and height include the border. No panel means the original sphere.
+  Pan and zoom refer to the rotated image. Both shapes use the existing
+  private queue, map, strip checkpoints and STL publication. See [lithophanes.md](lithophanes.md).
+
 - A standing lithophane can carry an optional plug tube (`BaseFitLengthMm`, `BaseFitWallMm`, both or neither): outside diameter = opening, inside = opening − 2 × wall. With the collar it hangs below it (6 rim bands); without it, it leaves the sphere's rim, the sphere is cut where its inner surface reaches the bore (never leaving less than a 0.2 mm outer ledge) so the shell fuses onto the tube's wall, and a 1.6 mm ring inside the sphere carries the bore up and returns to the shell at 45° (5 bands), welding the tube over more than the two layers the nearly flat floor shares with it. `PrintBrim` on a standing tube adds a 0.16 mm × 5 mm outward brim at its end (+2 bands).
 - A lithophane photo can be raised or lowered from the equator (`PhotoLatitudeDegrees`, −60…60; new projects 0). With it the photo is laid with a projection centred on itself (`LithophaneProjection`, azimuthal equidistant), validated corner by corner against the opening; absent, the original equator-centred drawing is unchanged.
 - Lithophanes support optional procedural soft background relief and alpha coverage, preserve legacy project defaults, and allow 0.4 mm walls with internal fit. The mobile-first editor separates design, source queue and history. Laboratory Cutout has its own permission and waiting references, reuses the photo text overlay, saves normal PNG files and transfers those files to the Lithophanes queue when both sections are authorized.

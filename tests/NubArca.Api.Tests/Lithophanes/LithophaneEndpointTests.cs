@@ -153,6 +153,51 @@ public sealed class LithophaneEndpointTests
     }
 
     [Fact]
+    public async Task Panel_preview_and_sliced_download_share_settings_image_and_dimensions()
+    {
+        using var f = Factory(sliced: true);
+        var (_, owner) = await f.CreateAuthenticatedClientAsync();
+        var (_, other) = await f.CreateAuthenticatedClientAsync("other-panel@example.com");
+        var file = await Upload(owner);
+        var panel = new LithophanePanelSettings(42, 26, 1, 90, true);
+        var settings = new LithophaneSettings { Panel = panel, ResolutionMm = 1, MaxThicknessMm = 3.2 };
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(Root,
+            new LithophaneCreateRequest(null, Guid.NewGuid(), settings))).StatusCode);
+        var response = await owner.PostAsJsonAsync($"{Root}/preview", new LithophanePreviewRequest(file, settings));
+        response.EnsureSuccessStatusCode();
+        var fresh = (await response.Content.ReadFromJsonAsync<LithophanePreview>())!;
+        Assert.Equal(panel, fresh.Panel);
+        Assert.Equal(PhotoPlacementGeometry.ContainZoom(40d / 64, 40d / 24), fresh.MinimumZoom!.Value, 9);
+        using var light = Image.Load<L8>(Convert.FromBase64String(fresh.ImageBase64));
+        Assert.Equal(43, light.Width);
+        Assert.Equal(27, light.Height);
+
+        var key = Guid.NewGuid();
+        var project = await Create(owner, file, key, settings);
+        Assert.Equal(project.Id, (await Create(owner, file, key, settings)).Id);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(Root,
+            new LithophaneCreateRequest(file, key, settings with { Panel = panel with { WidthMm = 45 } }))).StatusCode);
+        var ready = await Finish(f, owner, project.Id);
+        Assert.Equal("ready", ready.Status);
+        Assert.Equal(settings, ready.Settings);
+        Assert.Equal(26, ready.CompletedRows);
+        var saved = (await owner.GetFromJsonAsync<LithophanePreview>($"{Root}/{project.Id}/preview"))!;
+        Assert.Equal(fresh with { MinimumZoom = null }, saved);
+        var path = $"{Root}/{project.Id}/download";
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"{Root}/{project.Id}/cap")).StatusCode);
+        var actual = await owner.GetByteArrayAsync(path);
+        Assert.Equal(fresh.SizeBytes, actual.Length);
+        using var photo = new Image<Rgba32>(64, 40, new Rgba32(110, 70, 160));
+        using var map = LithophaneImage.CreateMap(photo, settings);
+        using var expected = new MemoryStream();
+        var grid = new LithophaneGrid(settings);
+        LithophaneMesh.WriteHeader(expected, grid);
+        LithophaneMesh.WriteStrip(expected, settings, map, 0, grid.Rows);
+        Assert.Equal(expected.ToArray(), actual);
+    }
+
+    [Fact]
     public async Task Words_Only_Need_No_Photo_And_The_Download_Matches_The_Preview_Map()
     {
         using var f = Factory();

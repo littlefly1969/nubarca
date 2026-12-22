@@ -20,7 +20,8 @@ public sealed record LithophanePreview(string ImageBase64, int Columns, int Rows
     double MinWallRatio = 0, double MaxWallRatio = 0, double CrownRadiusRatio = 0,
     double CapTransmission = 1, double FitDepthRatio = 0, double FitRadiusRatio = 0,
     double BaseFitLengthRatio = 0, double BaseFitRadiusRatio = 0,
-    int EngineVersion = LithophaneEngine.Current, bool Approximate = false);
+    int EngineVersion = LithophaneEngine.Current, bool Approximate = false,
+    LithophanePanelSettings? Panel = null, double? MinThicknessMm = null, double? MaxThicknessMm = null);
 public sealed class LithophaneException(string code, int statusCode = 400) : Exception(code)
 {
     public string Code { get; } = code;
