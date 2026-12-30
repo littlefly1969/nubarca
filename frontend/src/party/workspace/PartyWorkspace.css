@@ -1079,6 +1079,21 @@
 
 .pw-crew-link-row input { flex: 1 1 14rem; min-width: 0; }
 
+.pw-crew-code {
+  display: grid;
+  gap: var(--pw-1);
+  min-width: 0;
+}
+.pw-crew-code .pw-crew-link-row input {
+  flex: 0 1 9rem;
+  font-size: 1.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+.pw-crew-code [aria-live]:empty { display: none; }
+
 .pw-crew-devices {
   list-style: none;
   margin: 0;

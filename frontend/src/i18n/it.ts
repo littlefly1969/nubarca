@@ -4630,9 +4630,17 @@ const it = {
   'party.crew.removeConfirm': 'Vuoi togliere l’accesso a {name}? I suoi dispositivi smettono di funzionare subito.',
   'party.crew.removeYes': 'Sì, togli l’accesso',
   'party.crew.loadFailed': 'Non è stato possibile caricare chi ti aiuta.',
-  'party.crew.noMail': 'Serve la posta in uscita: il codice di accesso arriva via email. Chiedi a chi gestisce il server di configurarla.',
+  'party.crew.noMail': 'L’invio email è disattivato. Copia il codice dalla scheda della persona e invialo in privato.',
   'party.crew.devices': '{used}/{max} dispositivi',
 
+  'party.crew.codeLabel': 'Codice di accesso',
+  'party.crew.codeShow': 'Mostra codice',
+  'party.crew.codeHide': 'Nascondi',
+  'party.crew.codeCopy': 'Copia codice',
+  'party.crew.codeCopied': 'Codice copiato.',
+  'party.crew.codeCopyFailed': 'Seleziona le sei cifre e copiale manualmente.',
+  'party.crew.codeHelp': 'Se la mail non arriva, puoi inviare il codice su WhatsApp. Vale 10 minuti dall’apertura del link. Se il link viene riaperto o il codice cambia, «Copia codice» prende quello aggiornato.',
+  'party.crew.codeUnavailable': 'Codice non più disponibile. Se la persona non è già entrata, chiedile di riaprire il link o creane uno nuovo.',
   'party.crew.linkReady': 'Ecco il link per {name}. Mandaglielo tu, come preferisci.',
   'party.crew.linkLabel': 'Link di accesso',
   'party.crew.linkCopy': 'Copia',
@@ -4646,7 +4654,7 @@ const it = {
 
   'party.crew.field.name': 'Nome',
   'party.crew.field.email': 'Email',
-  'party.crew.field.emailHelp': 'Qui arriva il codice per collegare il suo telefono. Scegli un indirizzo che legge davvero.',
+  'party.crew.field.emailHelp': 'Se la posta è attiva, il codice arriva anche qui. Puoi copiarlo dalla scheda della persona.',
   'party.crew.field.role': 'Di cosa si occupa',
 
   'party.crew.role.coOrganizer': 'Co-organizzatore',
@@ -4663,7 +4671,7 @@ const it = {
   'party.crew.error.emailInUse': 'Questo indirizzo sta già aiutando a questa festa.',
   'party.crew.error.role': 'Scegli di cosa si occupa.',
   'party.crew.error.conflict': 'Qualcosa è cambiato nel frattempo. Ricarica e riprova.',
-  'party.crew.error.mail': 'Serve la posta in uscita per mandare il codice.',
+  'party.crew.error.mail': 'Per creare i link serve l’indirizzo pubblico del sito. Chiedi a chi gestisce il server di configurarlo.',
 
   // The collaborator's own side: pairing, and the party once paired.
 
@@ -4675,9 +4683,10 @@ const it = {
   'crew.pair.expired.body': 'È passato troppo tempo. Riapri il link che ti hanno mandato.',
   'crew.pair.role': 'Ti stai collegando come {role}.',
   'crew.pair.code.label': 'Codice',
-  'crew.pair.code.sentTo': 'Lo abbiamo mandato a {email}. Vale 10 minuti e funziona solo qui.',
+  'crew.pair.code.fromHost': 'L’email non è partita. Chiedi il codice a sei cifre a chi organizza e inseriscilo qui entro 10 minuti.',
+  'crew.pair.code.sentTo': 'Inserisci il codice inviato a {email} o chiedilo a chi organizza. Hai 10 minuti per usarlo qui.',
   'crew.pair.code.submit': 'Entra',
-  'crew.pair.code.resend': 'Non mi è arrivato',
+  'crew.pair.code.resend': 'Invia un nuovo codice via email',
   'crew.pair.code.resent': 'Te ne abbiamo mandato un altro.',
   'crew.pair.wrongCode': 'Codice sbagliato. Controlla e riprova.',
   'crew.pair.tooMany': 'Troppi tentativi. Aspetta qualche minuto.',
@@ -4708,7 +4717,7 @@ const it = {
   'crew.shell.leftTitle': 'A presto',
   'crew.shell.disconnected': 'Fatto. Questo dispositivo non gestisce pi\u00f9 nessuna festa.',
   'party.crew.linkShare': 'Condividi',
-  'party.crew.linkChannel': 'Mandaglielo su WhatsApp o con un messaggio: il codice arriva via email, e \u00e8 meglio che le due cose non viaggino insieme.',
+  'party.crew.linkChannel': 'Condividi il link e il codice separatamente, solo con la persona invitata.',
   'crew.deep.back': 'Torna alla festa',
   'photoFraming.presets': 'Inquadratura',
   'photoFraming.fit': 'Adatta',

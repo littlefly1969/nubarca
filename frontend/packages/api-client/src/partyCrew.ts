@@ -40,8 +40,9 @@ export interface PartyCollaborator {
 
 export interface PartyCrewOverview {
   collaborators: PartyCollaborator[];
-  /** Party Crew cannot work without outbound mail: the second factor IS an email. */
+  /** Email is optional. Links still need the configured public origin. */
   mailAvailable: boolean;
+  invitesAvailable: boolean;
   assignableRoles: string[];
 }
 
@@ -49,7 +50,14 @@ export interface PartyCrewOverview {
 export interface PartyCollaboratorInvite {
   collaboratorId: string;
   inviteUrl: string;
+  pairingCode: string;
   expiresAt: string;
+}
+
+export interface PartyCollaboratorPairingCode {
+  pairingCode: string;
+  expiresAt: string;
+  inviteExpiresAt: string;
 }
 
 export interface PartyCollaboratorWrite {
@@ -95,6 +103,17 @@ export function rotatePartyCollaboratorInvite(
   });
 }
 
+/** Only the owner can reveal the code. No link is ever returned here. */
+export function revealPartyCollaboratorCode(
+  partyId: string,
+  collaboratorId: string,
+  signal?: AbortSignal,
+): Promise<PartyCollaboratorPairingCode> {
+  return api<PartyCollaboratorPairingCode>(`${collaboratorPath(partyId, collaboratorId)}/invite-code`, {
+    method: 'POST', signal,
+  });
+}
+
 export function revokePartyCollaborator(partyId: string, collaboratorId: string): Promise<void> {
   return api<void>(collaboratorPath(partyId, collaboratorId), { method: 'DELETE' });
 }
@@ -119,6 +138,8 @@ export interface PartyCrewChallengeStarted {
   roleKey: string;
   maskedEmail: string;
   expiresAt: string;
+  emailSent: boolean;
+  canResend: boolean;
 }
 
 export type PartyCrewVerifyOutcome = 'Paired' | 'DeviceLimitReached';

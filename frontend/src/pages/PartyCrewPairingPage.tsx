@@ -163,6 +163,8 @@ function VerifyPhase() {
     try {
       await resendPartyCrewCode();
       setResent(true);
+      setCode('');
+      setChallenge((current) => current && { ...current, emailSent: true });
     } catch (err) {
       setNotice(pairingFailure(err));
     } finally { setBusy(false); }
@@ -208,7 +210,9 @@ function VerifyPhase() {
             onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
           />
           <span className="crew-pair-help">
-            {t('crew.pair.code.sentTo', { email: challenge.maskedEmail })}
+            {challenge.emailSent === false
+              ? t('crew.pair.code.fromHost')
+              : t('crew.pair.code.sentTo', { email: challenge.maskedEmail })}
           </span>
         </label>
 
@@ -222,15 +226,17 @@ function VerifyPhase() {
         </button>
       </form>
 
-      <button
-        type="button"
-        className="crew-pair-quiet"
-        disabled={busy}
-        data-testid="crew-code-resend"
-        onClick={() => void resend()}
-      >
-        {t('crew.pair.code.resend')}
-      </button>
+      {challenge.canResend !== false && (
+        <button
+          type="button"
+          className="crew-pair-quiet"
+          disabled={busy}
+          data-testid="crew-code-resend"
+          onClick={() => void resend()}
+        >
+          {t('crew.pair.code.resend')}
+        </button>
+      )}
 
       <p aria-live="polite" className="crew-pair-notice">
         {resent && t('crew.pair.code.resent')}

@@ -34,6 +34,7 @@ const collaborator = (over: Record<string, unknown> = {}) => ({
 const overview = (over: Record<string, unknown> = {}) => ({
   collaborators: [],
   mailAvailable: true,
+  invitesAvailable: true,
   assignableRoles: ['co_organizer', 'director'],
   ...over,
 });
@@ -136,12 +137,71 @@ describe('the host’s side of Party Crew', () => {
     const link = await screen.findByTestId('party-crew-link-c1');
     // The two factors are only two factors if they travel apart, so the panel
     // says so and hands the host a way to do it.
-    expect(within(link).getByText(/il codice arriva via email/)).toBeInTheDocument();
+    expect(within(link).getByText(/il link e il codice separatamente/)).toBeInTheDocument();
 
     await userEvent.click(within(link).getByTestId('party-crew-link-share'));
     expect(share).toHaveBeenCalledWith({
       url: 'https://cloud.example.com/party/crew/invite#token=abc',
     });
+  });
+
+  it.each(['co_organizer', 'director'])('shows and copies the current code for %s without mail', async (roleKey) => {
+    const user = userEvent.setup();
+    const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+    const inviteUrl = 'https://cloud.example.com/party/crew/invite#token=abc';
+    let people: ReturnType<typeof collaborator>[] = [];
+    let pairingCode = '012345';
+    const mock = mount({
+      [`GET ${CREW}`]: () => jsonResponse(overview({ collaborators: people, mailAvailable: false })),
+      [`POST ${CREW}`]: () => {
+        people = [collaborator({ roleKey, hasPendingInvite: true, inviteExpiresAt: expiresAt })];
+        return jsonResponse({ collaboratorId: 'c1', inviteUrl, expiresAt, pairingCode });
+      },
+      [`POST ${CREW}/c1/invite-code`]: () => jsonResponse({ pairingCode, expiresAt, inviteExpiresAt: expiresAt }),
+    });
+    await user.click(await screen.findByTestId('party-crew-add'));
+    await user.type(screen.getByTestId('party-crew-new-name'), 'Marco');
+    await user.type(screen.getByTestId('party-crew-new-email'), 'marco@example.com');
+    await user.click(screen.getByTestId(`party-crew-new-role-${roleKey}`));
+    await user.click(screen.getByText('Aggiungi e crea il link'));
+
+    expect(await screen.findByLabelText('Codice di accesso')).toHaveValue('012345');
+    expect(screen.getByTestId('party-crew-link-url')).toHaveValue(inviteUrl);
+    await user.click(screen.getByText('Copia codice'));
+    expect(await screen.findByText('Codice copiato.')).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe('012345');
+
+    await user.click(screen.getByTestId('party-crew-link-done-c1'));
+    expect(screen.queryByLabelText('Codice di accesso')).not.toBeInTheDocument();
+    await user.click(screen.getByText('Mostra codice'));
+    expect(await screen.findByLabelText('Codice di accesso')).toHaveValue('012345');
+    expect(screen.queryByTestId('party-crew-link-url')).not.toBeInTheDocument();
+
+    pairingCode = '005533';
+    await user.click(screen.getByText('Copia codice'));
+    expect(await screen.findByDisplayValue('005533')).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe('005533');
+    expect(mock.calls.some((c) => c.url.endsWith('/invite'))).toBe(false);
+  });
+
+  it('clears a stale code instead of copying it after pairing', async () => {
+    const user = userEvent.setup();
+    const expiresAt = new Date(Date.now() + 600_000).toISOString();
+    let spent = false;
+    mount({
+      [`GET ${CREW}`]: () => jsonResponse(overview({
+        collaborators: [collaborator({ hasPendingInvite: true, inviteExpiresAt: expiresAt })],
+      })),
+      [`POST ${CREW}/c1/invite-code`]: () => spent ? errorResponse(404) :
+        jsonResponse({ pairingCode: '000123', expiresAt, inviteExpiresAt: expiresAt }),
+    });
+    await user.click(await screen.findByText('Mostra codice'));
+    expect(await screen.findByDisplayValue('000123')).toBeInTheDocument();
+    spent = true;
+    await user.click(screen.getByText('Copia codice'));
+    expect(await screen.findByText(/Codice non più disponibile/)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('000123')).not.toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).not.toBe('000123');
   });
 
   it('says how many devices are in use, and lets one go without removing the person', async () => {
@@ -197,7 +257,7 @@ describe('the host’s side of Party Crew', () => {
     mount({ [`GET ${CREW}`]: () => jsonResponse(overview({ mailAvailable: false })) });
 
     expect(await screen.findByTestId('party-crew-no-mail')).toHaveTextContent(
-      /il codice di accesso arriva via email/);
+      /Copia il codice dalla scheda/);
   });
 
   it('turns a refusal into a sentence the host can act on', async () => {

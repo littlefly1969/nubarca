@@ -455,9 +455,12 @@ These describe current behaviour, not history. Each is easy to "fix" wrongly.
   deliberately not a narrow user role.** `PartyCollaborator` is an identity
   inside ONE party; its capability vocabulary
   (`PartyCrewCapabilities`) is disjoint from `PermissionCatalog`, and nothing
-  converts between them. Pairing takes two factors — a personal link whose token
-  rides in the URL fragment, and a six-digit code emailed to the address the
-  HOST chose — because a link forwarded in a chat must not be access. The stored
+  converts between them. Pairing requires a personal link whose token rides in the
+  URL fragment and a six-digit code. The owner sees the code at creation and
+  rotation and can reveal the current code for one pending invite. Email
+  delivers the same code when available. Opening the link starts a ten-minute
+  challenge, and reopening it or successfully resending replaces the code.
+  Neither the crew overview nor the pairing responses include a code. The stored
   proof of a code is keyed (`HMAC-SHA256`), never a bare hash, and the signing
   secret has no built-in value: the API refuses to start without
   `Party__CollaboratorOtpSecret` or an explicitly configured

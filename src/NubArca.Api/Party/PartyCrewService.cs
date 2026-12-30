@@ -21,7 +21,7 @@ public enum PartyCrewError
     /// <summary>Another live collaborator on this party already uses that address.</summary>
     EmailInUse,
     VersionConflict,
-    /// <summary>Party Crew needs outbound mail: the second factor is an email.</summary>
+    /// <summary>Invites require a configured public origin.</summary>
     MailUnavailable,
 }
 
@@ -46,6 +46,9 @@ public interface IPartyCrewService
     Task<PartyCrewResult<PartyCollaboratorInviteDto>> RotateInviteAsync(
         Guid ownerUserId, Guid partyId, Guid collaboratorId, string? ip, CancellationToken ct = default);
 
+    Task<PartyCollaboratorPairingCodeDto?> GetPairingCodeAsync(
+        Guid ownerUserId, Guid partyId, Guid collaboratorId, CancellationToken ct = default);
+
     Task<PartyCrewError?> RevokeAsync(
         Guid ownerUserId, Guid partyId, Guid collaboratorId, string? ip, CancellationToken ct = default);
 
@@ -62,11 +65,8 @@ public interface IPartyCrewService
 /// owner's is the same generic not-found as one that does not exist — the rule
 /// the whole product uses.</para>
 ///
-/// <para><b>The owner delegates once, and never approves a device.</b> That is
-/// the security decision this service exists to express: authority is granted
-/// here, by choosing a person's address and role, and every later device proves
-/// itself against that address without waking anybody up. An owner who had to
-/// approve each phone would approve them all, at midnight, from a party.</para>
+/// <para>The owner chooses a person's address and role. A code can be
+/// delivered by email or shared directly by the owner.</para>
 /// </summary>
 public sealed class PartyCrewService : IPartyCrewService
 {
@@ -92,19 +92,22 @@ public sealed class PartyCrewService : IPartyCrewService
     private readonly IEmailSender _email;
     private readonly IAuditLogger _audit;
     private readonly IOptionsMonitor<MailOptions> _mail;
+    private readonly PartyCrewTokens _tokens;
 
     public PartyCrewService(
         AppDbContext db,
         TimeProvider clock,
         IEmailSender email,
         IAuditLogger audit,
-        IOptionsMonitor<MailOptions> mail)
+        IOptionsMonitor<MailOptions> mail,
+        PartyCrewTokens tokens)
     {
         _db = db;
         _clock = clock;
         _email = email;
         _audit = audit;
         _mail = mail;
+        _tokens = tokens;
     }
 
     /// <summary>
@@ -129,8 +132,8 @@ public sealed class PartyCrewService : IPartyCrewService
         && pg.SqlState == PostgresErrorCodes.UniqueViolation
         && pg.ConstraintName == LiveEmailUniqueIndex;
 
-    /// <summary>Party Crew needs outbound mail AND somewhere to send people.</summary>
-    internal bool CanPair => _email.IsEnabled && Origin is not null;
+    /// <summary>The owner can relay the code even when SMTP is unavailable.</summary>
+    internal bool CanPair => Origin is not null;
 
     public async Task<PartyCrewOverviewDto?> OverviewAsync(
         Guid ownerUserId, Guid partyId, CancellationToken ct = default)
@@ -183,8 +186,9 @@ public sealed class PartyCrewService : IPartyCrewService
 
         return new PartyCrewOverviewDto(
             list,
-            CanPair,
-            [PartyCrewRoles.CoOrganizer, PartyCrewRoles.Director]);
+            CanPair && _email.IsEnabled,
+            [PartyCrewRoles.CoOrganizer, PartyCrewRoles.Director],
+            CanPair);
     }
 
     public async Task<PartyCrewResult<PartyCollaboratorInviteDto>> CreateAsync(
@@ -248,7 +252,7 @@ public sealed class PartyCrewService : IPartyCrewService
             collaborator.Id, ip, new { partyId, role = body.RoleKey }, ct);
 
         return PartyCrewResult<PartyCollaboratorInviteDto>.Ok(
-            new PartyCollaboratorInviteDto(collaborator.Id, url, invite.ExpiresAt));
+            new PartyCollaboratorInviteDto(collaborator.Id, url, invite.ExpiresAt, _tokens.PairingCode(invite.Id, 1)));
     }
 
     public async Task<PartyCrewResult<PartyCollaboratorDto>> UpdateAsync(
@@ -442,7 +446,43 @@ public sealed class PartyCrewService : IPartyCrewService
             collaboratorId, ip, new { partyId }, ct);
 
         return PartyCrewResult<PartyCollaboratorInviteDto>.Ok(
-            new PartyCollaboratorInviteDto(collaboratorId, url, invite.ExpiresAt));
+            new PartyCollaboratorInviteDto(collaboratorId, url, invite.ExpiresAt, _tokens.PairingCode(invite.Id, 1)));
+    }
+
+    public async Task<PartyCollaboratorPairingCodeDto?> GetPairingCodeAsync(
+        Guid ownerUserId, Guid partyId, Guid collaboratorId, CancellationToken ct = default)
+    {
+        if (!await OwnsAsync(ownerUserId, partyId, ct)) return null;
+        var now = _clock.GetUtcNow().UtcDateTime;
+        var invite = await _db.PartyCollaboratorInvites.AsNoTracking()
+            .Where(i => i.PartyCollaboratorId == collaboratorId
+                && i.RevokedAt == null && i.ConsumedAt == null && i.ExpiresAt > now)
+            .Join(_db.PartyCollaborators.Where(c => c.PartyId == partyId && c.RevokedAt == null),
+                i => i.PartyCollaboratorId, c => c.Id, (i, c) => i)
+            .OrderByDescending(i => i.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (invite is null) return null;
+
+        // A spent or expired challenge must never fall back to the initial
+        // code. Only an invite that has never been opened can use that path.
+        var challenge = await _db.PartyCollaboratorAuthChallenges.AsNoTracking()
+            .Where(c => c.PartyCollaboratorInviteId == invite.Id)
+            .OrderBy(c => c.RevokedAt != null)
+            .ThenByDescending(c => c.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (challenge is null)
+            return new(_tokens.PairingCode(invite.Id, 1), invite.ExpiresAt, invite.ExpiresAt);
+        if (challenge.RevokedAt is not null || challenge.VerifiedAt is not null
+            || challenge.CompletedAt is not null || challenge.ExpiresAt <= now
+            || challenge.FailedAttempts >= PartyCrewLimits.MaxOtpAttempts)
+            return null;
+
+        // A pre-upgrade challenge may still have an independently random
+        // code. Never present digits the verifier would refuse.
+        var code = _tokens.PairingCode(challenge.Id, challenge.OtpGeneration);
+        return _tokens.OtpMatches(challenge.Id, challenge.OtpGeneration, challenge.OtpProof, code)
+            ? new(code, challenge.ExpiresAt, invite.ExpiresAt)
+            : null;
     }
 
     public async Task<PartyCrewError?> RevokeAsync(

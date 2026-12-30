@@ -1432,27 +1432,24 @@ is never added to `PermissionCatalog`, a collaborator never appears in
 other way round. There is no row that could accidentally be read as both, and no
 path by which a collaborator becomes one.
 
-**Two factors, because a link travels.** A personal invite link is one forward
-away from being somebody else's access, and it travels through exactly the
-channels — a chat, a screenshot, a group — where that happens. So possession of
-the link proves only WHICH collaborator is pairing; possession of the mailbox
-the OWNER chose proves it is them. Neither works alone: the six-digit code is
-bound to the challenge held in the browser that asked for it, so somebody
-reading it over a shoulder or out of a forwarded thread has nothing to type it
-into. The owner is never asked to approve a device, because an owner woken at
-midnight by a party approves everything.
+**A personal link and a separate code.** The owner receives the link once,
+with a six-digit code that can be copied separately. For a pending invitation
+the owner can request the current code through a no-store, party-scoped POST.
+The crew list and pairing responses never include it. The invite token travels
+in the URL fragment. Opening the link establishes a browser-bound challenge
+lasting at most ten minutes, within the lifetime of the single-use invite.
+When the owner relays the code, the recipient need not have mailbox access.
+Share the two separately and only with the intended collaborator.
 
-**The code is keyed, not hashed.** Six digits is a million possibilities:
-`SHA-256(482117)` is a lookup table a laptop builds in a second, and storing one
-would mean a database dump yields every live code. What the row holds is
-`HMAC-SHA256(secret, challengeId ‖ "party-crew-otp" ‖ code)`, and the secret has
-no built-in value — the application refuses to start without
-`Party__CollaboratorOtpSecret` (or an explicitly configured
-`Party__TokenSecret`), exactly as personal invitations do. The invite, challenge
-and device tokens are the ordinary scheme: 256 bits of CSPRNG, returned once,
-stored only as SHA-256, never in a body, a URL, a log or browser storage. The
-invite link carries its token in the URL **fragment**, which browsers never send
-to a server.
+**The code is derived on demand.** The first challenge uses the random invite
+ID reserved at creation. Reopening assigns a fresh challenge ID under the
+collaborator lock. A successful resend advances the generation. The code is
+derived with HMAC-SHA256 using a separate purpose from its stored verification
+proof, the challenge ID and the generation. Only a matching live proof can
+be revealed once pairing has started. The signing key comes from
+`Party__CollaboratorOtpSecret` or an explicitly configured `Party__TokenSecret`.
+The database stores only hashes of the random invite, challenge and device
+tokens. No plaintext code is stored.
 
 **At most two devices per collaborator, serialised in the database.** The limit
 is counted on `PartyCollaboratorDeviceGrant` and not on the device, because a
@@ -1561,14 +1558,10 @@ no grant, no session. The claim happens only once a slot is known to be free, so
 a challenge that meets the two-device limit stays verified and can still be
 finished after one is freed, with no second code.
 
-**A configured mailer is not a delivered code.** `IsEnabled` says the
-installation can send mail; it says nothing about whether a provider accepted
-this message. A refused send at the start deletes the challenge it belonged to
-and answers `delivery_failed`, so nobody is shown "check your email" about a
-code that does not exist — and the invite is untouched, so trying again is all
-it takes. A refused RESEND changes nothing at all: the new proof is stored only
-after the mail subsystem accepts, so the code already in somebody's inbox keeps
-working instead of being destroyed by a delivery that never happened.
+**Mail delivery.** The owner and the mailer use the same code. With email
+disabled or the first message refused, the challenge remains usable and the
+browser asks for the owner's code, including after a refresh. A refused resend
+keeps the previous code valid. Only an accepted resend installs a new proof.
 
 **Email is budgeted by identity, not by address.** The ASP.NET rate limiters
 partition by address and bound traffic; they cannot bound a mailbox, because a

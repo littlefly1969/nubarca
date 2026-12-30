@@ -745,7 +745,8 @@ public sealed class PartyCrewConcurrencyPostgresTests : IAsyncLifetime
         TimeProvider.System,
         new RecordingEmailSender(),
         new NoopAuditLogger(),
-        new StaticOptionsMonitor(new MailOptions { PublicOrigin = "https://cloud.example.com" }));
+        new StaticOptionsMonitor(new MailOptions { PublicOrigin = "https://cloud.example.com" }),
+        NewTokens());
 
     /// <summary>A live link for this collaborator, and its raw token.</summary>
     private async Task<string> SeedInviteAsync()

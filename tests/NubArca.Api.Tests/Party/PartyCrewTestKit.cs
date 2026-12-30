@@ -21,6 +21,19 @@ internal static class PartyCrewTestKit
     internal static async Task<JsonElement> CrewAsync(HttpClient owner, Guid partyId) =>
         await owner.GetFromJsonAsync<JsonElement>($"/api/parties/{partyId}/crew");
 
+    internal static async Task<string> RevealCodeAsync(HttpClient owner, Guid partyId, Guid collaboratorId)
+    {
+        var response = await owner.PostAsync(
+            $"/api/parties/{partyId}/crew/{collaboratorId}/invite-code", null);
+        response.EnsureSuccessStatusCode();
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(body.TryGetProperty("inviteUrl", out _));
+        var code = body.GetProperty("pairingCode").GetString()!;
+        Assert.Matches("^[0-9]{6}$", code);
+        return code;
+    }
+
     /// <summary>Adds a collaborator and returns the link the host would hand them.</summary>
     internal static async Task<(Guid CollaboratorId, string InviteUrl)> AddCollaboratorAsync(
         HttpClient owner, Guid partyId, string name, string email, string role)

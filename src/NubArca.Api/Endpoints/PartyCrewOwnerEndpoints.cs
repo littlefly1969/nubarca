@@ -83,6 +83,19 @@ public static class PartyCrewOwnerEndpoints
             return result.Succeeded ? Results.Ok(result.Value) : Problem(result.Error!.Value);
         }).WithName("RotatePartyCollaboratorInvite").RequirePermission(Permissions.PartyAccess);
 
+        // Explicit owner action; never put the code in the crew overview.
+        app.MapPost("/api/parties/{partyId:guid}/crew/{collaboratorId:guid}/invite-code", async (
+            Guid partyId,
+            Guid collaboratorId,
+            HttpContext http,
+            [FromServices] IPartyCrewService crew,
+            CancellationToken ct) =>
+        {
+            NoStore(http);
+            var code = await crew.GetPairingCodeAsync(Owner(http), partyId, collaboratorId, ct);
+            return code is null ? Results.NotFound() : Results.Ok(code);
+        }).WithName("RevealPartyCollaboratorInviteCode").RequirePermission(Permissions.PartyAccess);
+
         app.MapDelete("/api/parties/{partyId:guid}/crew/{collaboratorId:guid}", async (
             Guid partyId,
             Guid collaboratorId,
