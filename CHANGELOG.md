@@ -4,6 +4,13 @@ This changelog begins at the NubArca product baseline. Earlier development
 happened under a different product name; that history is preserved in the
 originating repository and is deliberately not reproduced here.
 
+## 0.4.30 — 2026-12-30
+
+- Party hosts can see and copy the six-digit access code for a co-organizer
+  or director in the collaborator panel. The same code works if email is off
+  or delivery fails. An owner can retrieve the current code for a pending
+  invite without replacing the personal link.
+
 ## 0.4.29 — 2026-12-22
 
 - Releases publish again: GHCR answered the image push of 0.4.27 and 0.4.28 with "unknown blob", so neither release was signed. Every release workflow now pushes through `scripts/ghcr-push.sh`, which repeats only the push of the already verified image (up to four times), so the published digest is still the verified one. This release carries 0.4.27 and 0.4.28.

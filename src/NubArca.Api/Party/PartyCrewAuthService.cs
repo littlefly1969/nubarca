@@ -30,7 +30,7 @@ public enum PartyCrewAuthError
     /// <summary>A resend was asked for before the interval elapsed.</summary>
     ResendTooSoon,
 
-    /// <summary>Outbound mail is not configured, so no second factor can be sent.</summary>
+    /// <summary>Outbound mail is unavailable for a requested resend.</summary>
     MailUnavailable,
 
     /// <summary>
@@ -106,13 +106,9 @@ public interface IPartyCrewAuthService
 /// <summary>
 /// The two factors, and the two-device limit.
 ///
-/// <para><b>Why two factors at all.</b> A single personal link is one
-/// forward away from being somebody else's access, and a party's collaborator
-/// link travels through exactly the channels — a chat, a screenshot, a group —
-/// where that happens. So possession of the link proves only WHICH collaborator
-/// is pairing; possession of the mailbox the OWNER chose proves it is them. The
-/// owner is never asked to approve a device, because an owner woken at midnight
-/// by a party approves everything.</para>
+/// <para>Possession of the link identifies the collaborator, but the
+/// browser must also supply a short-lived code delivered by email or
+/// relayed privately by the owner. Never include it in the invite URL.</para>
 ///
 /// <para><b>The code alone is not enough either.</b> It is bound to the
 /// challenge, and the challenge lives in an HttpOnly path-scoped cookie in the
@@ -160,8 +156,6 @@ public sealed class PartyCrewAuthService : IPartyCrewAuthService
     {
         if (!PartyCrewTokens.LooksLikeToken(rawInviteToken))
             return PartyCrewAuthResult<PartyCrewChallengeStart>.Fail(PartyCrewAuthError.Unavailable);
-        if (!_email.IsEnabled)
-            return PartyCrewAuthResult<PartyCrewChallengeStart>.Fail(PartyCrewAuthError.MailUnavailable);
 
         var now = _clock.GetUtcNow().UtcDateTime;
         var hash = PartyCrewTokens.Hash(rawInviteToken);
@@ -228,21 +222,34 @@ public sealed class PartyCrewAuthService : IPartyCrewAuthService
             return PartyCrewAuthResult<PartyCrewChallengeStart>.Fail(PartyCrewAuthError.ResendTooSoon);
         }
 
-        var otp = PartyCrewTokens.NewOtp();
+        // The invite reserves the first challenge id so creation can show
+        // exactly the code the mailer will send. Reopening must use a fresh id,
+        // even after expiry or exhaustion. Both decisions are under the lock.
+        var opened = await _db.PartyCollaboratorAuthChallenges
+            .AnyAsync(c => c.PartyCollaboratorInviteId == found.Invite.Id, ct);
         var rawChallenge = PartyCrewTokens.NewToken();
         var challenge = new PartyCollaboratorAuthChallenge
         {
-            Id = Guid.NewGuid(),
+            Id = opened ? Guid.NewGuid() : found.Invite.Id,
             PartyCollaboratorId = found.Collaborator.Id,
             PartyCollaboratorInviteId = found.Invite.Id,
             ChallengeTokenHash = PartyCrewTokens.Hash(rawChallenge),
             CreatedAt = now,
-            ExpiresAt = now.Add(PartyCrewLimits.ChallengeLifetime),
+            ExpiresAt = now.Add(PartyCrewLimits.ChallengeLifetime) < found.Invite.ExpiresAt
+                ? now.Add(PartyCrewLimits.ChallengeLifetime) : found.Invite.ExpiresAt,
             OtpSentAt = now,
             OtpSendCount = 1,
             OtpGeneration = 1,
         };
+        var otp = _tokens.PairingCode(challenge.Id, challenge.OtpGeneration);
         challenge.OtpProof = _tokens.OtpProof(challenge.Id, challenge.OtpGeneration, otp);
+
+        // A new start supersedes the old one even without email. Commit both
+        // changes together so a slow SMTP call cannot revoke a newer start.
+        await _db.PartyCollaboratorAuthChallenges
+            .Where(c => c.PartyCollaboratorId == found.Collaborator.Id
+                && c.RevokedAt == null && c.CompletedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.RevokedAt, _ => (DateTime?)now), ct);
         _db.PartyCollaboratorAuthChallenges.Add(challenge);
         await _db.SaveChangesAsync(ct);
         // The budget is spent the moment the row exists, so a concurrent start
@@ -251,15 +258,14 @@ public sealed class PartyCrewAuthService : IPartyCrewAuthService
         // for; the row below is what the next request sees.
         await tx.CommitAsync(ct);
 
-        // THE MAIL DECIDES WHETHER THIS CHALLENGE IS USABLE. A provider that
-        // refuses the message leaves a person staring at "check your email"
-        // for a code nobody sent, so a refusal takes the challenge with it.
-        if (!await SendCodeAsync(found.Collaborator, found.Party, otp, ct))
+        // The owner can relay this same code if mail is off or the provider
+        // refuses it. Persist the outcome so a refresh gives honest guidance.
+        var sent = _email.IsEnabled && await SendCodeAsync(found.Collaborator, found.Party, otp, ct);
+        if (!sent)
         {
             await _db.PartyCollaboratorAuthChallenges
                 .Where(c => c.Id == challenge.Id)
-                .ExecuteDeleteAsync(ct);
-            return PartyCrewAuthResult<PartyCrewChallengeStart>.Fail(PartyCrewAuthError.DeliveryFailed);
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.OtpSendCount, 0), ct);
         }
 
         // AND THE LINK IS CHECKED ONCE MORE, because the lock was released
@@ -275,21 +281,12 @@ public sealed class PartyCrewAuthService : IPartyCrewAuthService
             return PartyCrewAuthResult<PartyCrewChallengeStart>.Fail(PartyCrewAuthError.Unavailable);
         }
 
-        // AND ONLY NOW do earlier attempts end. Revoking first would mean a
-        // failed send had destroyed a challenge somebody was still using: the
-        // previous browser would be logged out by an email that never arrived.
-        await _db.PartyCollaboratorAuthChallenges
-            .Where(c => c.PartyCollaboratorId == found.Collaborator.Id
-                && c.Id != challenge.Id
-                && c.RevokedAt == null && c.CompletedAt == null)
-            .ExecuteUpdateAsync(u => u.SetProperty(c => c.RevokedAt, _ => (DateTime?)now), ct);
-
         return PartyCrewAuthResult<PartyCrewChallengeStart>.Ok(new PartyCrewChallengeStart(
             new PartyCrewChallengeStartedDto(
                 found.Party.Title,
                 found.Collaborator.RoleKey,
                 MaskEmail(found.Collaborator.Email),
-                challenge.ExpiresAt),
+                challenge.ExpiresAt, sent, _email.IsEnabled),
             rawChallenge));
     }
 
@@ -307,7 +304,7 @@ public sealed class PartyCrewAuthService : IPartyCrewAuthService
             state.Party.Title,
             state.Collaborator.RoleKey,
             MaskEmail(state.Collaborator.Email),
-            state.Challenge.ExpiresAt));
+            state.Challenge.ExpiresAt, state.Challenge.OtpSendCount > 0, _email.IsEnabled));
     }
 
     public async Task<PartyCrewAuthError?> ResendAsync(string rawChallengeToken, CancellationToken ct = default)
@@ -348,8 +345,8 @@ public sealed class PartyCrewAuthService : IPartyCrewAuthService
                 : PartyCrewAuthError.ResendTooSoon;
         }
 
-        var otp = PartyCrewTokens.NewOtp();
         var next = generation + 1;
+        var otp = _tokens.PairingCode(state.Challenge.Id, next);
         var proof = _tokens.OtpProof(state.Challenge.Id, next, otp);
 
         // SENT BEFORE THE PROOF IS REPLACED. The other way round — replace,

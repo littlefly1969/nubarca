@@ -55,7 +55,12 @@ public sealed record PartyCollaboratorInviteDto(
     /// Absolute, on the operator's configured public origin — never on a
     /// request's Host header.
     string InviteUrl,
-    DateTime ExpiresAt);
+    DateTime ExpiresAt,
+    string PairingCode);
+
+/// <summary>Owner-only, explicit reveal of a pending invite's current code.</summary>
+public sealed record PartyCollaboratorPairingCodeDto(
+    string PairingCode, DateTime ExpiresAt, DateTime InviteExpiresAt);
 
 /// <summary>Creating a collaborator. The owner supplies all three; nothing is inferred.</summary>
 public sealed record PartyCollaboratorWriteDto(
@@ -73,16 +78,16 @@ public sealed record PartyCollaboratorUpdateDto(
 /// <summary>What the owner's Collaborators panel needs in one read.</summary>
 public sealed record PartyCrewOverviewDto(
     IReadOnlyList<PartyCollaboratorDto> Collaborators,
-    /// Party Crew cannot work without outbound mail: the second factor IS an
-    /// email. Said plainly rather than by minting a link that cannot be used.
+    /// Email is optional when the owner can share the code directly.
     bool MailAvailable,
     /// The roles this release lets an owner pick, in product order.
-    IReadOnlyList<string> AssignableRoles);
+    IReadOnlyList<string> AssignableRoles,
+    bool InvitesAvailable);
 
 // ── The pairing surface ─────────────────────────────────────────────────────
 
 /// <summary>
-/// What the invited person is shown before anything is sent.
+/// What the invited person sees while pairing, without the code.
 ///
 /// <para>Party-safe only: the party's name, the role they were invited as, and
 /// a MASKED address so they can tell whether the code is coming somewhere they
@@ -94,7 +99,9 @@ public sealed record PartyCrewChallengeStartedDto(
     string RoleKey,
     /// <c>l••••@example.com</c>. Enough to recognise, not enough to learn.
     string MaskedEmail,
-    DateTime ExpiresAt);
+    DateTime ExpiresAt,
+    bool EmailSent,
+    bool CanResend);
 
 /// <summary>
 /// The outcome of a correct code.

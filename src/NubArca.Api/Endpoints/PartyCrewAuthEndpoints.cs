@@ -9,7 +9,7 @@ namespace NubArca.Api.Endpoints;
 /// <para>Every route here is anonymous, because the person using them has no
 /// account and never will. What stands in for authentication is the pair of
 /// factors the service enforces — the personal link says WHICH collaborator,
-/// the emailed code says it is really them — and until both are satisfied
+/// the separate code confirms their access — and until both are satisfied
 /// nothing on these routes returns anything about the party beyond its name and
 /// the role somebody was invited as.</para>
 ///
@@ -107,7 +107,7 @@ public static class PartyCrewAuthEndpoints
         //
         // Reachable only with a VERIFIED challenge, and only about the
         // collaborator that challenge belongs to. The person has already proved
-        // they hold the mailbox; being shown their own two devices and allowed
+        // they have the code; being shown their own two devices and allowed
         // to drop one is the whole point of not failing the pairing outright.
 
         app.MapGet("/api/party-crew/auth/devices", async (

@@ -4,12 +4,14 @@ import {
   PARTY_CREW_ASSIGNABLE_ROLES,
   createPartyCollaborator,
   getPartyCrew,
+  revealPartyCollaboratorCode,
   revokePartyCollaborator,
   revokePartyCollaboratorDevice,
   rotatePartyCollaboratorInvite,
   updatePartyCollaborator,
   type PartyCollaborator,
   type PartyCollaboratorInvite,
+  type PartyCollaboratorPairingCode,
   type PartyCrewOverview,
 } from '@nubarca/api-client';
 import { useAuth } from '../../auth/useAuth';
@@ -73,7 +75,12 @@ export function PartyCrewPanel({ partyId }: { partyId: string }) {
 
   const reload = useCallback(async () => {
     try {
-      setOverview(await getPartyCrew(partyId));
+      const next = await getPartyCrew(partyId);
+      setOverview(next);
+      setLinks((current) => Object.fromEntries(Object.entries(current).filter(([id, invite]) =>
+        next.collaborators.some((person) => person.id === id && person.hasPendingInvite
+          && (!person.inviteExpiresAt || sameTime(person.inviteExpiresAt, invite.expiresAt))),
+      )));
       setLoad('ready');
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) { invalidateAuth(); return; }
@@ -117,11 +124,9 @@ export function PartyCrewPanel({ partyId }: { partyId: string }) {
 
       {load === 'ready' && overview && (
         <>
-          {/* Party Crew IS an email. Saying so beats minting a link that
-              nobody can finish using. */}
           {!overview.mailAvailable && (
             <Notice tone="warn" testId="party-crew-no-mail">
-              <p>{t('party.crew.noMail')}</p>
+              <p>{t(overview.invitesAvailable === false ? 'party.crew.error.mail' : 'party.crew.noMail')}</p>
             </Notice>
           )}
 
@@ -139,7 +144,7 @@ export function PartyCrewPanel({ partyId }: { partyId: string }) {
                   partyId={partyId}
                   person={person}
                   roles={overview.assignableRoles}
-                  mailAvailable={overview.mailAvailable}
+                  invitesAvailable={overview.invitesAvailable ?? overview.mailAvailable}
                   link={links[person.id] ?? null}
                   onLink={remember}
                   onLinkDone={() => forget(person.id)}
@@ -153,7 +158,6 @@ export function PartyCrewPanel({ partyId }: { partyId: string }) {
             <CollaboratorForm
               testId="party-crew-new"
               roles={overview.assignableRoles}
-              mailAvailable={overview.mailAvailable}
               initial={EMPTY}
               submitLabel={t('party.crew.addSubmit')}
               onCancel={() => setAdding(false)}
@@ -172,12 +176,12 @@ export function PartyCrewPanel({ partyId }: { partyId: string }) {
 }
 
 function CollaboratorRow({
-  partyId, person, roles, mailAvailable, link, onLink, onLinkDone, onChanged,
+  partyId, person, roles, invitesAvailable, link, onLink, onLinkDone, onChanged,
 }: {
   partyId: string;
   person: PartyCollaborator;
   roles: string[];
-  mailAvailable: boolean;
+  invitesAvailable: boolean;
   link: PartyCollaboratorInvite | null;
   onLink(invite: PartyCollaboratorInvite): void;
   onLinkDone(): void;
@@ -236,7 +240,7 @@ function CollaboratorRow({
           </Button>
           <Button
             busy={busy}
-            disabled={!mailAvailable}
+            disabled={!invitesAvailable}
             data-testid={`party-crew-relink-${person.id}`}
             onClick={() => void guarded(async () => {
               onLink(await rotatePartyCollaboratorInvite(partyId, person.id));
@@ -255,17 +259,31 @@ function CollaboratorRow({
         </div>
       )}
 
-      {/* The link, exactly once, on the three channels every other party link
-          uses. There is no way back to it: that is the point. */}
-      {link && (
-        <div className="pw-crew-link" data-testid={`party-crew-link-${person.id}`}>
-          <p className="pw-small">{t('party.crew.linkReady', { name: person.displayName })}</p>
-          <CrewLink url={link.inviteUrl} />
-          <p className="pw-small pw-muted">{t('party.crew.linkChannel')}</p>
-          <p className="pw-small pw-muted">{t('party.crew.linkOnce')}</p>
-          <Button onClick={onLinkDone} data-testid={`party-crew-link-done-${person.id}`}>
-            {t('party.crew.linkDone')}
-          </Button>
+      {!editing && !removing && (link || person.hasPendingInvite) && (
+        <div className={link ? 'pw-crew-link' : undefined}
+          data-testid={link ? `party-crew-link-${person.id}` : undefined}>
+          {link && (
+            <>
+              <p className="pw-small">{t('party.crew.linkReady', { name: person.displayName })}</p>
+              <CrewLink key={link.inviteUrl} url={link.inviteUrl} />
+              <p className="pw-small pw-muted">{t('party.crew.linkOnce')}</p>
+            </>
+          )}
+          <CrewCode
+            key={link?.inviteUrl ?? person.inviteExpiresAt}
+            partyId={partyId}
+            person={person}
+            invite={link}
+            disabled={busy}
+          />
+          {link && (
+            <>
+              <p className="pw-small pw-muted">{t('party.crew.linkChannel')}</p>
+              <Button onClick={onLinkDone} data-testid={`party-crew-link-done-${person.id}`}>
+                {t('party.crew.linkDone')}
+              </Button>
+            </>
+          )}
         </div>
       )}
 
@@ -305,6 +323,7 @@ function CollaboratorRow({
               data-testid={`party-crew-remove-confirm-${person.id}`}
               onClick={() => void guarded(async () => {
                 await revokePartyCollaborator(partyId, person.id);
+                onLinkDone();
                 setRemoving(false);
                 onChanged();
               })}
@@ -320,7 +339,6 @@ function CollaboratorRow({
         <CollaboratorForm
           testId={`party-crew-edit-form-${person.id}`}
           roles={roles}
-          mailAvailable={mailAvailable}
           initial={{
             displayName: person.displayName, email: person.email, roleKey: person.roleKey,
           }}
@@ -330,6 +348,7 @@ function CollaboratorRow({
             await updatePartyCollaborator(partyId, person.id, {
               ...draft, version: person.version,
             });
+            if (draft.email !== person.email) onLinkDone();
             setEditing(false);
             onChanged();
           }}
@@ -342,11 +361,10 @@ function CollaboratorRow({
 }
 
 function CollaboratorForm({
-  testId, roles, mailAvailable, initial, submitLabel, onCancel, onSubmit,
+  testId, roles, initial, submitLabel, onCancel, onSubmit,
 }: {
   testId: string;
   roles: string[];
-  mailAvailable: boolean;
   initial: Draft;
   submitLabel: string;
   onCancel(): void;
@@ -432,10 +450,6 @@ function CollaboratorForm({
         ))}
       </fieldset>
 
-      {!mailAvailable && (
-        <p className="pw-small pw-muted">{t('party.crew.noMail')}</p>
-      )}
-
       <div className="pw-crew-actions">
         <Button tone="primary" type="submit" busy={busy} disabled={incomplete}>
           {submitLabel}
@@ -445,6 +459,104 @@ function CollaboratorForm({
 
       {failed && <Notice tone="error"><p>{t(failed)}</p></Notice>}
     </form>
+  );
+}
+
+function sameTime(a: string, b: string) {
+  return Date.parse(a) === Date.parse(b);
+}
+
+/** Only a fresh invite or an explicit owner action may reveal these digits. */
+function CrewCode({ partyId, person, invite, disabled }: {
+  partyId: string;
+  person: PartyCollaborator;
+  invite: PartyCollaboratorInvite | null;
+  disabled: boolean;
+}) {
+  const { t } = useI18n();
+  const { invalidateAuth } = useAuth();
+  const field = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const [shown, setShown] = useState<PartyCollaboratorPairingCode | null>(() =>
+    invite?.pairingCode ? {
+      pairingCode: invite.pairingCode, expiresAt: invite.expiresAt, inviteExpiresAt: invite.expiresAt,
+    } : null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<MessageKey | null>(null);
+
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!shown) return;
+    // Hide an unattended code even if the invitation has not been opened yet.
+    const delay = Math.min(10 * 60_000, Date.parse(shown.expiresAt) - Date.now());
+    const timer = window.setTimeout(() => { setShown(null); setNotice(null); }, Math.max(0, delay));
+    return () => window.clearTimeout(timer);
+  }, [shown]);
+
+  async function reveal(copy: boolean) {
+    // Re-check on copy. A resend, replacement link or successful pairing in
+    // another browser may have invalidated the digits currently on screen.
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const current = await revealPartyCollaboratorCode(partyId, person.id, controller.signal);
+      if (controller.signal.aborted) return;
+      const expected = invite?.expiresAt ?? person.inviteExpiresAt;
+      if (expected && !sameTime(current.inviteExpiresAt, expected)) {
+        setShown(null);
+        setNotice('party.crew.error.conflict');
+        return;
+      }
+      setShown(current);
+      if (copy) {
+        try {
+          await navigator.clipboard.writeText(current.pairingCode);
+          setNotice('party.crew.codeCopied');
+        } catch {
+          setNotice('party.crew.codeCopyFailed');
+        }
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setShown(null);
+      if (err instanceof ApiError && err.status === 401) { invalidateAuth(); return; }
+      setNotice(err instanceof ApiError && err.status === 404
+        ? 'party.crew.codeUnavailable' : 'party.crew.loadFailed');
+    } finally { setBusy(false); }
+  }
+
+  useEffect(() => {
+    if (notice === 'party.crew.codeCopyFailed') field.current?.select();
+  }, [notice]);
+
+  return (
+    <div className="pw-crew-code">
+      {shown && <span className="pw-field-label">{t('party.crew.codeLabel')}</span>}
+      <div className="pw-crew-link-row">
+        {shown && (
+          <input
+            ref={field}
+            readOnly
+            autoComplete="off"
+            value={shown.pairingCode}
+            aria-label={t('party.crew.codeLabel')}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        )}
+        <Button busy={busy} disabled={disabled} onClick={() => void reveal(!!shown)}>
+          {t(shown ? 'party.crew.codeCopy' : 'party.crew.codeShow')}
+        </Button>
+        {shown && (
+          <Button tone="quiet" disabled={busy} onClick={() => { setShown(null); setNotice(null); }}>
+            {t('party.crew.codeHide')}
+          </Button>
+        )}
+      </div>
+      <span aria-live="polite" className="pw-small pw-muted">{notice && t(notice)}</span>
+      {shown && <p className="pw-small pw-muted">{t('party.crew.codeHelp')}</p>}
+    </div>
   );
 }
 
@@ -473,10 +585,7 @@ function CrewLink({ url }: { url: string }) {
         data-testid="party-crew-link-url"
         onFocus={(event) => event.currentTarget.select()}
       />
-      {/* WEB SHARE, where the browser has it. The link and the code must not
-          normally travel the same way — the whole point of two factors — so the
-          product nudges toward WhatsApp, a message or an AirDrop rather than
-          the mailbox the code is going to. Copy stays for everywhere else. */}
+      {/* Share the link alone. The digits never enter this payload. */}
       {canShare && (
         <Button
           data-testid="party-crew-link-share"
@@ -491,7 +600,7 @@ function CrewLink({ url }: { url: string }) {
       <Button
         data-testid="party-crew-link-copy"
         onClick={() => {
-          void navigator.clipboard.writeText(url)
+          void Promise.resolve().then(() => navigator.clipboard.writeText(url))
             .then(() => setCopy('copied'))
             .catch(() => { setCopy('failed'); field.current?.select(); });
         }}

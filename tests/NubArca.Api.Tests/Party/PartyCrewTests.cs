@@ -104,7 +104,7 @@ public sealed class PartyCrewTests : IDisposable
     {
         var (_, owner) = await NewHostAsync(_factory);
         var partyId = await CreatePartyAsync(owner);
-        var (_, invite) = await AddCollaboratorAsync(
+        var (collaboratorId, invite) = await AddCollaboratorAsync(
             owner, partyId, "Luca", "luca@example.com", PartyCrewRoles.Director);
 
         var device = _factory.CreateClient();
@@ -126,6 +126,8 @@ public sealed class PartyCrewTests : IDisposable
         var spent = await device.PostAsJsonAsync("/api/party-crew/auth/verify", new { code = wrong });
         Assert.Equal(HttpStatusCode.TooManyRequests, spent.StatusCode);
 
+        AssertRefused(await owner.PostAsync($"/api/parties/{partyId}/crew/{collaboratorId}/invite-code", null));
+
         // Spent. Even the RIGHT code no longer works on this challenge.
         var afterwards = await device.PostAsJsonAsync("/api/party-crew/auth/verify", new { code = right });
         Assert.Equal(HttpStatusCode.TooManyRequests, afterwards.StatusCode);
@@ -142,13 +144,14 @@ public sealed class PartyCrewTests : IDisposable
         factory.EnsureDatabaseCreated();
         var (_, owner) = await NewHostAsync(factory);
         var partyId = await CreatePartyAsync(owner);
-        var (_, invite) = await AddCollaboratorAsync(
+        var (collaboratorId, invite) = await AddCollaboratorAsync(
             owner, partyId, "Gio", "gio@example.com", PartyCrewRoles.CoOrganizer);
 
         var device = factory.CreateClient();
         (await device.PostAsJsonAsync(
             "/api/party-crew/auth/invite", new { token = TokenOf(invite) })).EnsureSuccessStatusCode();
         var first = CodeFromLastEmail(factory);
+        Assert.Equal(first, await RevealCodeAsync(owner, partyId, collaboratorId));
 
         var tooSoon = await device.PostAsync("/api/party-crew/auth/resend", null);
         Assert.Equal(HttpStatusCode.TooManyRequests, tooSoon.StatusCode);
@@ -156,6 +159,7 @@ public sealed class PartyCrewTests : IDisposable
         clock.Advance(PartyCrewLimits.ResendInterval + TimeSpan.FromSeconds(1));
         (await device.PostAsync("/api/party-crew/auth/resend", null)).EnsureSuccessStatusCode();
         var second = CodeFromLastEmail(factory);
+        Assert.Equal(second, await RevealCodeAsync(owner, partyId, collaboratorId));
 
         // The OLD code is dead the moment a new one is sent.
         var stale = await device.PostAsJsonAsync("/api/party-crew/auth/verify", new { code = first });
@@ -562,6 +566,9 @@ public sealed class PartyCrewTests : IDisposable
             new { displayName = "X", email = "x@example.com", roleKey = "director" }));
         AssertRefused(await bob.DeleteAsync($"/api/parties/{partyId}/crew/{collaboratorId}"));
         AssertRefused(await bob.PostAsync($"/api/parties/{partyId}/crew/{collaboratorId}/invite", null));
+        AssertRefused(await bob.PostAsync($"/api/parties/{partyId}/crew/{collaboratorId}/invite-code", null));
+        var otherParty = await CreatePartyAsync(bob);
+        AssertRefused(await bob.PostAsync($"/api/parties/{otherParty}/crew/{collaboratorId}/invite-code", null));
     }
 
     [Fact]
@@ -740,26 +747,84 @@ public sealed class PartyCrewTests : IDisposable
         again.EnsureSuccessStatusCode();
     }
 
-    [Fact]
-    public async Task Party_crew_says_plainly_when_the_installation_cannot_send_email()
+    [Theory]
+    [InlineData(PartyCrewRoles.CoOrganizer)]
+    [InlineData(PartyCrewRoles.Director)]
+    public async Task The_owner_can_share_the_same_six_digits_without_a_mailer(string role)
     {
         var (_, owner) = await NewHostAsync(_factory);
         var partyId = await CreatePartyAsync(owner);
         _factory.EmailSender.Enabled = false;
         try
         {
+            var crew = $"/api/parties/{partyId}/crew";
+            var created = await owner.PostAsJsonAsync(crew,
+                new { displayName = "Ada", email = "ada@example.com", roleKey = role });
+            created.EnsureSuccessStatusCode();
+            Assert.True(created.Headers.CacheControl?.NoStore);
+            var invite = await created.Content.ReadFromJsonAsync<JsonElement>();
+            var id = invite.GetProperty("collaboratorId").GetGuid();
+            var token = TokenOf(invite.GetProperty("inviteUrl").GetString()!);
+            var code = invite.GetProperty("pairingCode").GetString()!;
+            Assert.Equal(43, token.Length);
+            Assert.Equal(code, await RevealCodeAsync(owner, partyId, id));
+
             var overview = await CrewAsync(owner, partyId);
             Assert.False(overview.GetProperty("mailAvailable").GetBoolean());
+            Assert.True(overview.GetProperty("invitesAvailable").GetBoolean());
+            Assert.DoesNotContain("pairingCode", overview.GetRawText());
+            Assert.DoesNotContain("inviteUrl", overview.GetRawText());
 
-            // Minting a link nobody could finish using would be worse than
-            // saying so: the second factor IS the email.
-            var refused = await owner.PostAsJsonAsync(
-                $"/api/parties/{partyId}/crew",
-                new { displayName = "Nessuno", email = "n@example.com", roleKey = "director" });
-            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-            Assert.Equal("mail_unavailable", await PartyCrewTestKit.ErrorOf(refused));
+            var device = _factory.CreateClient();
+            var start = await device.PostAsJsonAsync("/api/party-crew/auth/invite", new { token });
+            start.EnsureSuccessStatusCode();
+            Assert.DoesNotContain("pairingCode", await start.Content.ReadAsStringAsync());
+            var challenge = await device.GetFromJsonAsync<JsonElement>("/api/party-crew/auth/challenge");
+            Assert.False(challenge.GetProperty("emailSent").GetBoolean());
+            Assert.False(challenge.GetProperty("canResend").GetBoolean());
+            Assert.False(challenge.TryGetProperty("pairingCode", out _));
+            Assert.Equal(code, await RevealCodeAsync(owner, partyId, id));
+            AssertRefusedOrUnauthorized(await device.PostAsync($"{crew}/{id}/invite-code", null));
+            AssertRefused(await _factory.CreateClient().PostAsJsonAsync("/api/party-crew/auth/verify", new { code }));
+
+            (await device.PostAsJsonAsync("/api/party-crew/auth/verify", new { code })).EnsureSuccessStatusCode();
+            Assert.Equal(role, (await SessionAsync(device, partyId)).GetProperty("roleKey").GetString());
+            AssertRefused(await owner.PostAsync($"{crew}/{id}/invite-code", null));
+            AssertRefusedOrUnauthorized(await device.PostAsync($"{crew}/{id}/invite-code", null));
+            AssertRefused(await device.PostAsJsonAsync("/api/party-crew/auth/invite", new { token }));
         }
         finally { _factory.EmailSender.Enabled = true; }
+    }
+
+    [Fact]
+    public async Task The_owner_sees_only_a_live_code_across_expiry_reopening_rotation_and_revocation()
+    {
+        var clock = new MovableClock(DateTimeOffset.Parse("2027-06-12T18:00:00Z"));
+        using var factory = new SqliteWebApplicationFactory(
+            new Dictionary<string, string?> { ["Mail:PublicOrigin"] = Origin }, clock);
+        factory.EnsureDatabaseCreated();
+        var (_, owner) = await NewHostAsync(factory);
+        var partyId = await CreatePartyAsync(owner);
+        var (id, invite) = await AddCollaboratorAsync(owner, partyId, "Ada", "ada@example.com", PartyCrewRoles.Director);
+        var path = $"/api/parties/{partyId}/crew/{id}";
+        var token = TokenOf(invite);
+        var device = factory.CreateClient();
+        var before = await RevealCodeAsync(owner, partyId, id);
+        (await device.PostAsJsonAsync("/api/party-crew/auth/invite", new { token })).EnsureSuccessStatusCode();
+        Assert.Equal(before, CodeFromLastEmail(factory));
+        clock.Advance(PartyCrewLimits.ChallengeLifetime + TimeSpan.FromSeconds(1));
+        AssertRefused(await owner.PostAsync($"{path}/invite-code", null));
+
+        (await device.PostAsJsonAsync("/api/party-crew/auth/invite", new { token })).EnsureSuccessStatusCode();
+        var reopened = await RevealCodeAsync(owner, partyId, id);
+        Assert.Equal(CodeFromLastEmail(factory), reopened);
+        var rotated = await owner.PostAsync($"{path}/invite", null);
+        rotated.EnsureSuccessStatusCode();
+        var replacement = await rotated.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(replacement.GetProperty("pairingCode").GetString(), await RevealCodeAsync(owner, partyId, id));
+        AssertRefused(await device.PostAsJsonAsync("/api/party-crew/auth/verify", new { code = reopened }));
+        (await owner.DeleteAsync(path)).EnsureSuccessStatusCode();
+        AssertRefused(await owner.PostAsync($"{path}/invite-code", null));
     }
 
     [Fact]

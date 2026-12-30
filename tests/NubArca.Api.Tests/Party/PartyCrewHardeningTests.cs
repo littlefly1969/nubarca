@@ -41,25 +41,25 @@ public sealed class PartyCrewHardeningTests : IDisposable
         _factory.EmailSender.FailDelivery = true;
         try
         {
-            var started = await _factory.CreateClient().PostAsJsonAsync(
+            var device = _factory.CreateClient();
+            var started = await device.PostAsJsonAsync(
                 "/api/party-crew/auth/invite", new { token = TokenOf(invite) });
-            Assert.Equal(HttpStatusCode.BadRequest, started.StatusCode);
-            Assert.Equal("delivery_failed", await PartyCrewTestKit.ErrorOf(started));
+            started.EnsureSuccessStatusCode();
+            var view = await started.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.False(view.GetProperty("emailSent").GetBoolean());
+            Assert.True(view.GetProperty("canResend").GetBoolean());
+            Assert.False(view.TryGetProperty("pairingCode", out _));
+            var refreshed = await device.GetFromJsonAsync<JsonElement>("/api/party-crew/auth/challenge");
+            Assert.False(refreshed.GetProperty("emailSent").GetBoolean());
+
+            var code = await RevealCodeAsync(owner, partyId, collaboratorId);
+            Assert.Equal(CodeFromLastEmail(_factory), code);
+            var verified = await device.PostAsJsonAsync("/api/party-crew/auth/verify", new { code });
+            verified.EnsureSuccessStatusCode();
+            Assert.Equal("Paired", (await verified.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("outcome").GetString());
         }
         finally { _factory.EmailSender.FailDelivery = false; }
-
-        // AND NO CHALLENGE SURVIVED IT. A row left behind would be a code
-        // somebody could still be handed out of band, and a link that looks
-        // spent to the next honest attempt.
-        using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.Empty(await db.PartyCollaboratorAuthChallenges
-            .Where(c => c.PartyCollaboratorId == collaboratorId).ToListAsync());
-
-        // The link is untouched, so trying again once mail works is all it takes.
-        var second = await _factory.CreateClient().PostAsJsonAsync(
-            "/api/party-crew/auth/invite", new { token = TokenOf(invite) });
-        second.EnsureSuccessStatusCode();
     }
 
     [Fact]

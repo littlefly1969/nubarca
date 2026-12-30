@@ -97,6 +97,17 @@ describe('becoming a Party Crew device', () => {
     expect(screen.getByText(/m••••@example\.com/)).toBeInTheDocument();
   });
 
+  it('asks for the host’s code if delivery failed and hides resend when mail is off', async () => {
+    mount({
+      'GET /api/party-crew/auth/challenge': () =>
+        jsonResponse(challenge({ emailSent: false, canResend: false })),
+    }, { at: '/party/crew/verify' });
+    expect(await screen.findByText(/Chiedi il codice a sei cifre a chi organizza/)).toBeInTheDocument();
+    expect(screen.getByTestId('crew-code')).toBeInTheDocument();
+    expect(screen.queryByTestId('crew-code-resend')).not.toBeInTheDocument();
+    expect(screen.queryByText(/m••••@example/)).not.toBeInTheDocument();
+  });
+
   it('re-reads what it is about after a refresh, rather than sending somebody back to a link they no longer hold', async () => {
     // No in-memory state at all: this is a fresh mount straight at /verify,
     // which is exactly what a reload is.

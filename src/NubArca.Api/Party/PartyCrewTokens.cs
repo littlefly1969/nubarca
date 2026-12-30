@@ -91,7 +91,27 @@ public sealed class PartyCrewTokens
     /// </summary>
     public static string NewOtp() => RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 
-    /// <summary>The stored proof of one code, bound to the challenge it belongs to.</summary>
+    /// <summary>
+    /// The owner and the mailer need the same digits. Derive them on demand
+    /// with a purpose separate from OtpProof. Only the proof is persisted.
+    /// The first challenge reserves the invite's random id, so the owner can
+    /// copy its code even before the recipient opens the link.
+    /// </summary>
+    public string PairingCode(Guid challengeId, int generation)
+    {
+        // Reject the incomplete final range to keep every six-digit value equally likely.
+        const uint range = 1_000_000;
+        for (var counter = 0; ; counter++)
+        {
+            var input = FormattableString.Invariant($"party-crew-code-v1:{challengeId:N}:{generation}:{counter}");
+            var mac = HMACSHA256.HashData(_secret, Encoding.UTF8.GetBytes(input));
+            var value = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(mac);
+            if (value < uint.MaxValue - uint.MaxValue % range)
+                return (value % range).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+        }
+    }
+
+
     /// <summary>
     /// <c>HMAC-SHA256(secret, challengeId ‖ "party-crew-auth-v1" ‖ generation ‖ otp)</c>.
     ///
